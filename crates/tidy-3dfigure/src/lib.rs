@@ -14,6 +14,10 @@ mod colour;
 
 pub use colour::{Colour, ColourRef, ColourTable, Finish, Rgb};
 
+/// The text of `outcomes.toml`: every code of this crate, with plain words and what to do next. For
+/// programs that show or check such lists.
+pub const OUTCOMES_TOML: &str = include_str!("../outcomes.toml");
+
 /// What went wrong on a line. Reading went on after it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[non_exhaustive]
