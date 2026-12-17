@@ -84,6 +84,11 @@ fn the_outcome_list_covers_every_code() {
     assert!(text
         .lines()
         .any(|l| l.trim() == "program = \"tidy.3dfigure\""));
-    let codes = [Problem::NotUtf8, Problem::LineUnparsed].map(Problem::outcome_code);
+    let all = [
+        Problem::NotUtf8,
+        Problem::LineUnparsed,
+        Problem::ColourUnknown,
+    ];
+    let codes = all.map(Problem::outcome_code);
     assert_eq!(codes, Problem::ALL_CODES);
 }

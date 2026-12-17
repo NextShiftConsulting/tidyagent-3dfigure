@@ -1,20 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 //! tidy-3dfigure: read the part files that 3D figures are built from, with **no dependencies**.
 //!
-//! So far it reads a part file's header only: its description and keywords, in the LDraw file
-//! format. General-purpose: it knows nothing of any one app, catalogue or kind of figure. Bytes
-//! in, values out; it opens no files.
+//! So far it reads, in the LDraw file format, a part file's header ([`Header`]) and a list of
+//! colours ([`ColourTable`]). General-purpose: it knows nothing of any one app, catalogue or kind
+//! of figure. Bytes in, values out; it opens no files.
 //!
 //! Nothing is skipped in silence: what could not be read is in [`Header::diagnostics`], and every
 //! code is in `outcomes.toml`.
 
+use std::borrow::Cow;
+
+mod colour;
+
+pub use colour::{Colour, ColourRef, ColourTable, Finish, Rgb};
+
 /// What went wrong on a line. Reading went on after it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[non_exhaustive]
 pub enum Problem {
     /// The line is not UTF-8 text; the bytes that are not were replaced.
     NotUtf8,
-    /// The line is of no kind LDraw has (0 to 5), so it was left out.
+    /// The line is of no kind LDraw has (0 to 5), or a `!COLOUR` line does not follow its rules
+    /// or defines a number again. It was left out.
     LineUnparsed,
+    /// The colour number is not in the table.
+    ColourUnknown,
 }
 
 impl Problem {
@@ -22,12 +32,14 @@ impl Problem {
     pub const ALL_CODES: &'static [&'static str] = &[
         "tidy.3dfigure/header.not_utf8",
         "tidy.3dfigure/line.unparsed",
+        "tidy.3dfigure/colour.unknown",
     ];
 
     pub fn outcome_code(self) -> &'static str {
         match self {
             Self::NotUtf8 => Self::ALL_CODES[0],
             Self::LineUnparsed => Self::ALL_CODES[1],
+            Self::ColourUnknown => Self::ALL_CODES[2],
         }
     }
 }
@@ -37,6 +49,25 @@ pub struct Diagnostic {
     /// Counted from 1, empty lines included.
     pub line: usize,
     pub problem: Problem,
+}
+
+struct Line<'a> {
+    number: usize,
+    /// May still have spaces and a CR around it. Bytes that are not UTF-8 were replaced.
+    text: Cow<'a, str>,
+    not_utf8: bool,
+}
+
+fn lines(bytes: &[u8]) -> impl Iterator<Item = Line<'_>> {
+    let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
+    bytes
+        .split(|b| *b == b'\n')
+        .enumerate()
+        .map(|(i, line)| Line {
+            number: i + 1,
+            text: String::from_utf8_lossy(line),
+            not_utf8: std::str::from_utf8(line).is_err(),
+        })
 }
 
 /// What a part file says about itself, before its first line of geometry.
@@ -52,11 +83,9 @@ pub struct Header {
 
 impl Header {
     pub fn read(bytes: &[u8]) -> Self {
-        let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
         let mut header = Self::default();
-        for (i, line) in bytes.split(|b| *b == b'\n').enumerate() {
-            let text = String::from_utf8_lossy(line);
-            let text = text.trim();
+        for line in lines(bytes) {
+            let text = line.text.trim();
             let (kind, rest) = text.split_once(char::is_whitespace).unwrap_or((text, ""));
             // A reference to another file, a line, a triangle, a quad, an optional line.
             if ["1", "2", "3", "4", "5"].contains(&kind) {
@@ -64,11 +93,11 @@ impl Header {
             }
             let mut report = |problem| {
                 header.diagnostics.push(Diagnostic {
-                    line: i + 1,
+                    line: line.number,
                     problem,
                 })
             };
-            if std::str::from_utf8(line).is_err() {
+            if line.not_utf8 {
                 report(Problem::NotUtf8);
             }
             match kind {
@@ -80,7 +109,7 @@ impl Header {
                 }
             }
             let rest = rest.trim();
-            if i == 0 {
+            if line.number == 1 {
                 header.description = rest.into();
             } else if let Some(list) = rest
                 .strip_prefix("!KEYWORDS")
