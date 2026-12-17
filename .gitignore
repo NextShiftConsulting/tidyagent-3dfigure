@@ -1,0 +1,9 @@
+/target
+**/*.rs.bk
+.DS_Store
+# Credentials never belong here.
+.env
+.env.*
+*.pem
+*.key
+credentials*.json

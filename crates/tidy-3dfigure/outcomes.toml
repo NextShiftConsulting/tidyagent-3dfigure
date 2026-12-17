@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# Outcome list for tidy-3dfigure: what can be wrong in a part file (LDraw file format).
+# These are problems on one line, returned beside the result. Reading goes on; a caller that is
+# strict may turn one into a failure, which is why they have a failure class.
+
+format_version = 1
+program = "tidy.3dfigure"
+
+[[outcome]]
+code = "tidy.3dfigure/header.not_utf8"
+kind = "failed"
+class = "invalid_input"
+next_action = "fix_the_input"
+retry = false
+message.a = "A line in this part file has letters that can't be read. Get a fresh copy of the file."
+message.d = "A header line is not UTF-8. The bad bytes were replaced with U+FFFD and the line was used."
+
+[[outcome]]
+code = "tidy.3dfigure/line.unparsed"
+kind = "failed"
+class = "invalid_input"
+next_action = "fix_the_input"
+retry = false
+message.a = "A line in this part file isn't in the LDraw file format and was left out. Get a fresh copy of the file."
+message.d = "A line before the geometry does not start with a line type from 0 to 5."

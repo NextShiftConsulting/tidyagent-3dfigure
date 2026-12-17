@@ -1,2 +1,33 @@
 # tidyagent-3dfigure
+
 Builds 3D figures from their parts, and makes pictures and labels of them. A TidyAgents cookbook in Rust.
+
+**Problem this solves:** a computer that is learning to recognise figures in photos needs many labelled pictures of each figure. This cookbook builds each figure from its part files, so the pictures and their labels come from repeatable code, not from hand work or an AI's guess.
+
+> **Status: early.** So far there is one crate, `tidy-3dfigure`, and it reads the header of a part file (its description and keywords). Colours, building a figure, and writing 3D files come next.
+
+## Layout
+
+- `crates/tidy-3dfigure`: the engine. A pure core: bytes in, values out. It has no dependencies and opens no files, and CI keeps it that way.
+- `scripts/purity-guard.sh`: the CI check that the engine touches no files, network, processes, environment or clock. Its self-test plants each fault.
+
+## Standalone
+
+The cookbook runs on its own. You need only Rust: no server, no network and no TidyAgents runtime. Connecting it to TidyAgents comes later, and is optional.
+
+## Checks, as run in CI
+
+```bash
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+bash scripts/purity-guard.sh . && bash scripts/purity-guard-selftest.sh
+```
+
+## File format
+
+The engine reads part files in the LDraw file format. LDraw is a trademark of the Jessiman Estate, and this project is not part of LDraw or connected to it. This repository does not contain LDraw library files or data made from them.
+
+## License
+
+Apache-2.0. See `LICENSE`.

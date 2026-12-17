@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: Apache-2.0
+name: rust
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      # The engine is a pure core: no dependencies at all, and no files, network, processes,
+      # environment or clock in its source.
+      - name: tidy-3dfigure has no dependencies and no outside access
+        run: |
+          n=$(cargo tree -p tidy-3dfigure --locked -e normal,build --prefix none | wc -l)
+          if [ "$n" -ne 1 ]; then
+            cargo tree -p tidy-3dfigure --locked -e normal,build
+            echo "tidy-3dfigure must have no dependencies"; exit 1
+          fi
+          bash scripts/purity-guard.sh . && bash scripts/purity-guard-selftest.sh
+      # Apache-2.0 only, Rust only: every source file says so, and no Python is tracked.
+      - name: licence lines and no Python
+        run: |
+          missing=$(git ls-files -z '*.rs' '*.sh' '*.toml' '*.yml' | xargs -0 grep -L 'SPDX-License-Identifier: Apache-2.0' -- || true)
+          if [ -n "$missing" ]; then echo "no SPDX line:"; echo "$missing"; exit 1; fi
+          py=$(git ls-files | grep -iE '\.(py[iw]?|ipynb)$' || true)
+          if [ -n "$py" ]; then echo "Python is not allowed:"; echo "$py"; exit 1; fi
