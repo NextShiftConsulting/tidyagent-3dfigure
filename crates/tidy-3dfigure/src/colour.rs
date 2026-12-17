@@ -21,7 +21,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use crate::{lines, Diagnostic, Problem};
+use crate::{numbered_lines, Diagnostic, Problem};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Rgb(pub [u8; 3]);
@@ -57,13 +57,13 @@ fn number(digits: &str, base: u32) -> Option<u32> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ColourRef {
     /// 16: the colour the part is used in.
-    Main,
+    InUse,
     /// 24: the edge colour of the colour the part is used in.
-    Edge,
+    InUseEdge,
     /// A colour of the table.
-    Code(u32),
+    Listed(u32),
     /// `0x2RRGGBB`: the colour itself.
-    Direct(Rgb),
+    Given(Rgb),
 }
 
 impl ColourRef {
@@ -73,12 +73,12 @@ impl ColourRef {
     pub fn parse(text: &str) -> Option<Self> {
         if let Some(digits) = text.strip_prefix("0x2") {
             let six = digits.len() == 6;
-            return six.then(|| number(digits, 16).map(|n| Self::Direct(Rgb::from_number(n))))?;
+            return six.then(|| number(digits, 16).map(|n| Self::Given(Rgb::from_number(n))))?;
         }
         Some(match number(text, 10)? {
-            16 => Self::Main,
-            24 => Self::Edge,
-            n => Self::Code(n),
+            16 => Self::InUse,
+            24 => Self::InUseEdge,
+            n => Self::Listed(n),
         })
     }
 }
@@ -87,17 +87,17 @@ impl ColourRef {
 impl fmt::Display for ColourRef {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Main => f.write_str("16"),
-            Self::Edge => f.write_str("24"),
-            Self::Code(n) => write!(f, "{n}"),
-            Self::Direct(rgb) => write!(f, "0x2{rgb}"),
+            Self::InUse => f.write_str("16"),
+            Self::InUseEdge => f.write_str("24"),
+            Self::Listed(n) => write!(f, "{n}"),
+            Self::Given(rgb) => write!(f, "0x2{rgb}"),
         }
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
-pub enum Finish {
+pub enum SurfaceLook {
     Plain,
     Chrome,
     Pearlescent,
@@ -117,19 +117,19 @@ pub struct Colour {
     /// 255 is solid.
     pub alpha: u8,
     pub luminance: u8,
-    pub finish: Finish,
+    pub surface: SurfaceLook,
 }
 
 impl Colour {
     /// The specification gives a direct colour no edge colour; it gets its own.
-    fn direct(value: Rgb) -> Self {
+    fn plain(value: Rgb) -> Self {
         Self {
             name: String::new(),
             value,
             edge: value,
             alpha: 255,
             luminance: 0,
-            finish: Finish::Plain,
+            surface: SurfaceLook::Plain,
         }
     }
 }
@@ -147,7 +147,7 @@ impl ColourTable {
     /// first definition: the specification says nothing of a second, so that one is a problem.
     pub fn read(bytes: &[u8]) -> Self {
         let mut table = Self::default();
-        for line in lines(bytes) {
+        for line in numbered_lines(bytes) {
             let mut problems = Vec::new();
             if line.not_utf8 {
                 problems.push(Problem::NotUtf8);
@@ -190,7 +190,7 @@ impl ColourTable {
         use Problem::LineUnparsed as Bad;
         let name = words.next().ok_or(Bad)?.to_string();
         let (mut code, mut value, mut edge) = (None, None, None);
-        let (mut alpha, mut luminance, mut finish) = (None, None, None);
+        let (mut alpha, mut luminance, mut surface) = (None, None, None);
         while let Some(tag) = words.next() {
             let tag = tag.to_ascii_uppercase();
             let mut word = || words.next().ok_or(Bad);
@@ -206,21 +206,21 @@ impl ColourTable {
                 "LUMINANCE" => luminance.replace(byte(word()?)?).is_some(),
                 _ => {
                     let new = match tag.as_str() {
-                        "CHROME" => Finish::Chrome,
-                        "PEARLESCENT" => Finish::Pearlescent,
-                        "RUBBER" => Finish::Rubber,
-                        "MATTE_METALLIC" => Finish::MatteMetallic,
-                        "METAL" => Finish::Metal,
+                        "CHROME" => SurfaceLook::Chrome,
+                        "PEARLESCENT" => SurfaceLook::Pearlescent,
+                        "RUBBER" => SurfaceLook::Rubber,
+                        "MATTE_METALLIC" => SurfaceLook::MatteMetallic,
+                        "METAL" => SurfaceLook::Metal,
                         "MATERIAL" => {
                             let rest: Vec<&str> = words.by_ref().collect();
                             if rest.is_empty() {
                                 return Err(Bad);
                             }
-                            Finish::Material(rest.join(" "))
+                            SurfaceLook::Material(rest.join(" "))
                         }
                         _ => return Err(Bad),
                     };
-                    finish.replace(new).is_some()
+                    surface.replace(new).is_some()
                 }
             };
             if twice {
@@ -233,7 +233,7 @@ impl ColourTable {
             edge: edge.ok_or(Bad)?,
             alpha: alpha.unwrap_or(255),
             luminance: luminance.unwrap_or(0),
-            finish: finish.unwrap_or(Finish::Plain),
+            surface: surface.unwrap_or(SurfaceLook::Plain),
         };
         Ok((code.ok_or(Bad)?, colour))
     }
@@ -244,10 +244,10 @@ impl ColourTable {
             return Ok(rgb);
         }
         match ColourRef::parse(text).ok_or(Problem::LineUnparsed)? {
-            ColourRef::Direct(rgb) => Ok(rgb),
-            ColourRef::Code(n) => Ok(self.get(n).ok_or(Problem::ColourUnknown)?.value),
+            ColourRef::Given(rgb) => Ok(rgb),
+            ColourRef::Listed(n) => Ok(self.get(n).ok_or(Problem::ColourUnknown)?.value),
             // There is no colour in use to take one from.
-            ColourRef::Main | ColourRef::Edge => Err(Problem::ColourUnknown),
+            ColourRef::InUse | ColourRef::InUseEdge => Err(Problem::ColourUnknown),
         }
     }
 
@@ -261,12 +261,12 @@ impl ColourTable {
     }
 
     /// The colour a line is drawn in, inside a part that is used in the colour `current`.
-    pub fn resolve(&self, colour: ColourRef, current: &Colour) -> Result<Colour, Problem> {
+    pub fn colour_for(&self, colour: ColourRef, current: &Colour) -> Result<Colour, Problem> {
         match colour {
-            ColourRef::Main => Ok(current.clone()),
-            ColourRef::Edge => Ok(Colour::direct(current.edge)),
-            ColourRef::Direct(rgb) => Ok(Colour::direct(rgb)),
-            ColourRef::Code(n) => self.get(n).cloned().ok_or(Problem::ColourUnknown),
+            ColourRef::InUse => Ok(current.clone()),
+            ColourRef::InUseEdge => Ok(Colour::plain(current.edge)),
+            ColourRef::Given(rgb) => Ok(Colour::plain(rgb)),
+            ColourRef::Listed(n) => self.get(n).cloned().ok_or(Problem::ColourUnknown),
         }
     }
 }

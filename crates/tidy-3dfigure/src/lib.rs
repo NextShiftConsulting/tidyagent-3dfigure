@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 //! tidy-3dfigure: read the part files that 3D figures are built from, with **no dependencies**.
 //!
-//! So far it reads, in the LDraw file format, a part file's header ([`Header`]) and a list of
+//! So far it reads, in the LDraw file format, a part file's header ([`PartLabel`]) and a list of
 //! colours ([`ColourTable`]). General-purpose: it knows nothing of any one app, catalogue or kind
 //! of figure. Bytes in, values out; it opens no files.
 //!
-//! Nothing is skipped in silence: what could not be read is in [`Header::diagnostics`], and every
+//! Nothing is skipped in silence: what could not be read is in [`PartLabel::diagnostics`], and every
 //! code is in `outcomes.toml`.
 
 use std::borrow::Cow;
 
 mod colour;
 
-pub use colour::{Colour, ColourRef, ColourTable, Finish, Rgb};
+pub use colour::{Colour, ColourRef, ColourTable, Rgb, SurfaceLook};
 
 /// The text of `outcomes.toml`: every code of this crate, with plain words and what to do next. For
 /// programs that show or check such lists.
@@ -55,19 +55,19 @@ pub struct Diagnostic {
     pub problem: Problem,
 }
 
-struct Line<'a> {
+struct NumberedLine<'a> {
     number: usize,
     /// May still have spaces and a CR around it. Bytes that are not UTF-8 were replaced.
     text: Cow<'a, str>,
     not_utf8: bool,
 }
 
-fn lines(bytes: &[u8]) -> impl Iterator<Item = Line<'_>> {
+fn numbered_lines(bytes: &[u8]) -> impl Iterator<Item = NumberedLine<'_>> {
     let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
     bytes
         .split(|b| *b == b'\n')
         .enumerate()
-        .map(|(i, line)| Line {
+        .map(|(i, line)| NumberedLine {
             number: i + 1,
             text: String::from_utf8_lossy(line),
             not_utf8: std::str::from_utf8(line).is_err(),
@@ -76,7 +76,7 @@ fn lines(bytes: &[u8]) -> impl Iterator<Item = Line<'_>> {
 
 /// What a part file says about itself, before its first line of geometry.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Header {
+pub struct PartLabel {
     /// The first line, without its leading `0`.
     pub description: String,
     /// Every keyword of every `!KEYWORDS` line, in order.
@@ -85,10 +85,10 @@ pub struct Header {
     pub diagnostics: Vec<Diagnostic>,
 }
 
-impl Header {
+impl PartLabel {
     pub fn read(bytes: &[u8]) -> Self {
-        let mut header = Self::default();
-        for line in lines(bytes) {
+        let mut label = Self::default();
+        for line in numbered_lines(bytes) {
             let text = line.text.trim();
             let (kind, rest) = text.split_once(char::is_whitespace).unwrap_or((text, ""));
             // A reference to another file, a line, a triangle, a quad, an optional line.
@@ -96,7 +96,7 @@ impl Header {
                 break;
             }
             let mut report = |problem| {
-                header.diagnostics.push(Diagnostic {
+                label.diagnostics.push(Diagnostic {
                     line: line.number,
                     problem,
                 })
@@ -114,17 +114,17 @@ impl Header {
             }
             let rest = rest.trim();
             if line.number == 1 {
-                header.description = rest.into();
+                label.description = rest.into();
             } else if let Some(list) = rest
                 .strip_prefix("!KEYWORDS")
                 // A longer command, such as `!KEYWORDS_EXTRA`, is not this one.
                 .filter(|list| list.starts_with(char::is_whitespace))
             {
                 let words = list.split(',').map(str::trim).filter(|k| !k.is_empty());
-                header.keywords.extend(words.map(String::from));
+                label.keywords.extend(words.map(String::from));
             }
         }
-        header
+        label
     }
 
     /// The numbers another catalogue gives this part, as in `SiteA 123x45`. The catalogue's name

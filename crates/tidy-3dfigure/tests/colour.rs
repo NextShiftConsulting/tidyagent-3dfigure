@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-use tidy_3dfigure::{Colour, ColourRef, ColourTable, Diagnostic, Finish, Problem, Rgb};
+use tidy_3dfigure::{Colour, ColourRef, ColourTable, Diagnostic, Problem, Rgb, SurfaceLook};
 
 fn rgb(hex: &str) -> Rgb {
     let n = u32::from_str_radix(hex, 16).unwrap().to_be_bytes();
@@ -30,7 +30,7 @@ fn the_parts_of_a_definition_are_read() {
         edge: rgb("A0B0C0"),
         alpha: 255,
         luminance: 0,
-        finish: Finish::Plain,
+        surface: SurfaceLook::Plain,
     };
     assert_eq!(t.get(601), Some(&ink));
     assert_eq!(t.get(602).unwrap().alpha, 100);
@@ -39,27 +39,27 @@ fn the_parts_of_a_definition_are_read() {
     // Small letters, another order, and the other way to write RGB.
     let mirror = t.get(604).unwrap();
     assert_eq!((mirror.value, mirror.edge), (rgb("C0C0C0"), rgb("505050")));
-    assert_eq!(mirror.finish, Finish::Chrome);
+    assert_eq!(mirror.surface, SurfaceLook::Chrome);
     // A material has a VALUE of its own, and an edge can be the number of another colour.
     let grit = t.get(605).unwrap();
     assert_eq!((grit.value, grit.edge), (rgb("304050"), rgb("102030")));
     let words = "SPECKLE VALUE #909090 FRACTION 0.3".to_string();
-    assert_eq!(grit.finish, Finish::Material(words));
+    assert_eq!(grit.surface, SurfaceLook::Material(words));
 }
 
 #[test]
-fn every_finish_has_its_own_word() {
-    let finish = |word: &str| {
+fn every_surface_has_its_own_word() {
+    let surface = |word: &str| {
         let line = format!("0 !COLOUR A CODE 701 VALUE #010203 EDGE #010203 {word}");
         let t = ColourTable::read(line.as_bytes());
-        t.get(701).map(|c| c.finish.clone())
+        t.get(701).map(|c| c.surface.clone())
     };
-    assert_eq!(finish("CHROME"), Some(Finish::Chrome));
-    assert_eq!(finish("PEARLESCENT"), Some(Finish::Pearlescent));
-    assert_eq!(finish("RUBBER"), Some(Finish::Rubber));
-    assert_eq!(finish("MATTE_METALLIC"), Some(Finish::MatteMetallic));
-    assert_eq!(finish("METAL"), Some(Finish::Metal));
-    assert_eq!(finish("SHINY"), None);
+    assert_eq!(surface("CHROME"), Some(SurfaceLook::Chrome));
+    assert_eq!(surface("PEARLESCENT"), Some(SurfaceLook::Pearlescent));
+    assert_eq!(surface("RUBBER"), Some(SurfaceLook::Rubber));
+    assert_eq!(surface("MATTE_METALLIC"), Some(SurfaceLook::MatteMetallic));
+    assert_eq!(surface("METAL"), Some(SurfaceLook::Metal));
+    assert_eq!(surface("SHINY"), None);
 }
 
 #[test]
@@ -135,13 +135,13 @@ fn a_second_definition_is_left_out_and_named() {
 #[test]
 fn a_colour_number_is_read_and_written_back() {
     for (text, colour, again) in [
-        ("16", ColourRef::Main, "16"),
-        ("24", ColourRef::Edge, "24"),
-        ("0", ColourRef::Code(0), "0"),
-        ("12345", ColourRef::Code(12345), "12345"),
-        ("0x2008000", ColourRef::Direct(rgb("008000")), "0x2008000"),
-        ("0x2ffa0b1", ColourRef::Direct(rgb("FFA0B1")), "0x2FFA0B1"),
-        ("33554432", ColourRef::Code(33554432), "33554432"),
+        ("16", ColourRef::InUse, "16"),
+        ("24", ColourRef::InUseEdge, "24"),
+        ("0", ColourRef::Listed(0), "0"),
+        ("12345", ColourRef::Listed(12345), "12345"),
+        ("0x2008000", ColourRef::Given(rgb("008000")), "0x2008000"),
+        ("0x2ffa0b1", ColourRef::Given(rgb("FFA0B1")), "0x2FFA0B1"),
+        ("33554432", ColourRef::Listed(33554432), "33554432"),
     ] {
         assert_eq!(ColourRef::parse(text), Some(colour), "{text}");
         assert_eq!(colour.to_string(), again);
@@ -173,7 +173,7 @@ fn a_colour_number_is_read_and_written_back() {
 fn a_line_takes_the_colour_in_use_its_edge_or_its_own() {
     let t = ColourTable::read(CONFIG);
     let jade = t.get(602).unwrap();
-    let in_jade = |text| t.resolve(ColourRef::parse(text).unwrap(), jade);
+    let in_jade = |text| t.colour_for(ColourRef::parse(text).unwrap(), jade);
     // 16 takes everything, the transparency too, and not the table's own entry for 16.
     assert_eq!(in_jade("16").as_ref(), Ok(jade));
     assert_eq!(in_jade("601").as_ref(), Ok(t.get(601).unwrap()));
