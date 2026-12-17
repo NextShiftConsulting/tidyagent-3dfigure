@@ -71,7 +71,7 @@ fn problems_after_the_header_are_not_the_headers() {
 /// the full outcome-list check runs where that crate is available.
 #[test]
 fn the_outcome_list_covers_every_code() {
-    let text = include_str!("../outcomes.toml");
+    let text = tidy_3dfigure::OUTCOMES_TOML;
     let mut listed: Vec<&str> = text
         .lines()
         .filter_map(|l| l.trim().strip_prefix("code = \""))
