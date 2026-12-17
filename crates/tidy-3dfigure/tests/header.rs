@@ -17,6 +17,15 @@ fn keywords_are_read_from_every_line_up_to_the_geometry() {
 }
 
 #[test]
+fn only_the_keywords_command_itself_gives_keywords() {
+    let h = Header::read(
+        b"0 x\n0 !KEYWORDS_EXTRA SiteA 1\n0 !KEYWORDSX SiteA 2\n0 !KEYWORDS\n0 !KEYWORDS\tSiteA 3\n",
+    );
+    assert_eq!(h.keywords, ["SiteA 3"]);
+    assert_eq!(h.diagnostics, []);
+}
+
+#[test]
 fn a_number_is_found_behind_other_words_and_in_capitals() {
     let h = Header::read(b"0 x\n0 !KEYWORDS Set 9 SITEA 123X46, SiteA, sitea 2 3");
     assert_eq!(h.numbers("SiteA").collect::<Vec<_>>(), ["123X46", "2"]);

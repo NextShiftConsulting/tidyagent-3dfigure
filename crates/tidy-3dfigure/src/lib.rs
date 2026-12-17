@@ -82,7 +82,11 @@ impl Header {
             let rest = rest.trim();
             if i == 0 {
                 header.description = rest.into();
-            } else if let Some(list) = rest.strip_prefix("!KEYWORDS") {
+            } else if let Some(list) = rest
+                .strip_prefix("!KEYWORDS")
+                // A longer command, such as `!KEYWORDS_EXTRA`, is not this one.
+                .filter(|list| list.starts_with(char::is_whitespace))
+            {
                 let words = list.split(',').map(str::trim).filter(|k| !k.is_empty());
                 header.keywords.extend(words.map(String::from));
             }
