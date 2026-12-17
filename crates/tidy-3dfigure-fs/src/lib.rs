@@ -89,7 +89,7 @@ impl PartsFolder {
         Ok(bytes)
     }
 
-    /// A model that is itself in the library, such as `3001.dat`.
+    /// A model that is itself in the library, such as `cup.dat`.
     pub fn model(&self, name: &str) -> Result<GatheredModel, LibraryError> {
         let bytes = self.bytes_of(name)?;
         let bytes = bytes.ok_or_else(|| LibraryError::NotFound { name: name.into() })?;
