@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "tidy-3dfigure"
-description = "Reads the part files 3D figures are built from (LDraw file format), with no dependencies. So far the header only: description and keywords."
+description = "Reads the part files 3D figures are built from (LDraw file format), with no dependencies. So far it reads headers and colours."
 edition.workspace = true
 version.workspace = true
 license.workspace = true

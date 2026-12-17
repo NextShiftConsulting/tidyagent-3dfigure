@@ -4,7 +4,7 @@ Builds 3D figures from their parts, and makes pictures and labels of them. A Tid
 
 **Problem this solves:** a computer that is learning to recognise figures in photos needs many labelled pictures of each figure. This cookbook builds each figure from its part files, so the pictures and their labels come from repeatable code, not from hand work or an AI's guess.
 
-> **Status: early.** So far there is one crate, `tidy-3dfigure`, and it reads the header of a part file (its description and keywords). Colours, building a figure, and writing 3D files come next.
+> **Status: early.** So far there is one crate, `tidy-3dfigure`, and it reads the header of a part file (its description and keywords) and a list of colours. Building a figure and writing 3D files come next.
 
 ## Layout
 
