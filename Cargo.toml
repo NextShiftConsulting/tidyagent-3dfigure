@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [workspace]
 resolver = "2"
-members = ["crates/tidy-3dfigure"]
+members = ["crates/tidy-3dfigure", "crates/tidy-3dfigure-fs"]
 
 [workspace.package]
 edition = "2021"

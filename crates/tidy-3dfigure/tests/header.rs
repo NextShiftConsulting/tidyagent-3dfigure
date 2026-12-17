@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-use tidy_3dfigure::{Diagnostic, PartLabel, Problem};
+use tidy_3dfigure::{Diagnostic, PartLabel, Problem, Stop};
 
 #[test]
 fn keywords_are_read_from_every_line_up_to_the_geometry() {
@@ -78,7 +78,7 @@ fn the_outcome_list_covers_every_code() {
         .filter_map(|l| l.strip_suffix('"'))
         .collect();
     listed.sort_unstable();
-    let mut ours = Problem::ALL_CODES.to_vec();
+    let mut ours = [Problem::ALL_CODES, Stop::ALL_CODES].concat();
     ours.sort_unstable();
     assert_eq!(listed, ours);
     assert!(text
@@ -88,6 +88,10 @@ fn the_outcome_list_covers_every_code() {
         Problem::NotUtf8,
         Problem::LineUnparsed,
         Problem::ColourUnknown,
+        Problem::FileMissing,
+        Problem::FileInItself,
+        Problem::NameRefused,
+        Problem::ManyInOne,
     ];
     let codes = all.map(Problem::outcome_code);
     assert_eq!(codes, Problem::ALL_CODES);

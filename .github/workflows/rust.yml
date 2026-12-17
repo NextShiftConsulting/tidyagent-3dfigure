@@ -27,6 +27,13 @@ jobs:
             echo "tidy-3dfigure must have no dependencies"; exit 1
           fi
           bash scripts/purity-guard.sh . && bash scripts/purity-guard-selftest.sh
+      # The crate that opens files depends on the engine and nothing else.
+      - name: tidy-3dfigure-fs depends only on tidy-3dfigure
+        run: |
+          got=$(cargo tree -p tidy-3dfigure-fs --locked -e normal,build --prefix none | cut -d' ' -f1 | tr '\n' ' ')
+          if [ "$got" != "tidy-3dfigure-fs tidy-3dfigure " ]; then
+            echo "tidy-3dfigure-fs depends on: $got"; exit 1
+          fi
       # Apache-2.0 only, Rust only: every source file says so, and no Python is tracked.
       - name: licence lines and no Python
         run: |

@@ -13,7 +13,7 @@ class = "invalid_input"
 next_action = "fix_the_input"
 retry = false
 message.a = "A line in this part file has letters that can't be read. Get a fresh copy of the file."
-message.d = "A header or colour definition line is not UTF-8. The bad bytes were replaced with U+FFFD and the line was used."
+message.d = "A line is not UTF-8. The bad bytes were replaced with U+FFFD and the line was used."
 
 [[outcome]]
 code = "tidy.3dfigure/line.unparsed"
@@ -22,7 +22,7 @@ class = "invalid_input"
 next_action = "fix_the_input"
 retry = false
 message.a = "A line in this part file isn't in the LDraw file format and was left out. Get a fresh copy of the file."
-message.d = "A line before the geometry does not start with a line type from 0 to 5, or a !COLOUR line does not follow the specification or defines a number again."
+message.d = "A line does not start with a line type from 0 to 5 or has the wrong fields for it, or a !COLOUR line does not follow the specification or defines a number again."
 
 [[outcome]]
 code = "tidy.3dfigure/colour.unknown"
@@ -32,3 +32,75 @@ next_action = "fix_the_input"
 retry = false
 message.a = "A part uses a colour number that isn't in the colour list. Get the newest colour list."
 message.d = "A colour code is not defined in the !COLOUR table that was read."
+
+[[outcome]]
+code = "tidy.3dfigure/file.missing"
+kind = "failed"
+class = "invalid_input"
+next_action = "fix_the_input"
+retry = false
+message.a = "This model needs a part file that isn't in the library. The rest was still read."
+message.d = "A line names a file that was not found. The line was left out."
+
+[[outcome]]
+code = "tidy.3dfigure/file.in_itself"
+kind = "failed"
+class = "invalid_input"
+next_action = "fix_the_input"
+retry = false
+message.a = "A part file in this model is made of itself, which can't be drawn. That piece was left out."
+message.d = "A line would put a file inside itself, straight or through other files. The line was left out."
+
+[[outcome]]
+code = "tidy.3dfigure/file.name_refused"
+kind = "failed"
+class = "invalid_input"
+next_action = "fix_the_input"
+retry = false
+message.a = "A line in this part file points outside the library, so it was left out."
+message.d = "A file name on a line holds `..`, an empty step, a drive or a full path. It was never looked for."
+
+[[outcome]]
+code = "tidy.3dfigure/file.many_in_one"
+kind = "failed"
+class = "invalid_input"
+next_action = "fix_the_input"
+retry = false
+message.a = "This file holds several models in one. Split it into one file for each."
+message.d = "A `0 FILE` line. Files with several files in them are not split up yet, so their pieces would be mixed."
+
+[[outcome]]
+code = "tidy.3dfigure/file.too_large"
+kind = "failed"
+class = "invalid_input"
+next_action = "fix_the_input"
+retry = false
+message.a = "A part file in this model is too big to read. Check that it is the right file."
+message.d = "A file has more bytes than Limits::bytes_per_file. No model was made."
+
+[[outcome]]
+code = "tidy.3dfigure/file.too_long"
+kind = "failed"
+class = "invalid_input"
+next_action = "fix_the_input"
+retry = false
+message.a = "A part file in this model has too many lines. Check that it is the right file."
+message.d = "A file has more lines than Limits::lines_per_file. No model was made."
+
+[[outcome]]
+code = "tidy.3dfigure/model.too_many_files"
+kind = "failed"
+class = "invalid_input"
+next_action = "fix_the_input"
+retry = false
+message.a = "This model is made of too many files. Split it into smaller models."
+message.d = "More distinct files than Limits::files. No model was made."
+
+[[outcome]]
+code = "tidy.3dfigure/model.too_many_levels"
+kind = "failed"
+class = "invalid_input"
+next_action = "fix_the_input"
+retry = false
+message.a = "The parts in this model go too many levels deep. Check the part files."
+message.d = "A file is more levels below the top than Limits::levels. No model was made."

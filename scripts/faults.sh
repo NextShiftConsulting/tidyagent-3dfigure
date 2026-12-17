@@ -13,7 +13,7 @@ cp -R crates "$work/clean"
 # Builds first: a fault that does not compile proves nothing. Old output is removed first.
 run() { # name
   rm -f "$work/build.txt" "$work/out.txt"
-  local args=(--locked --manifest-path "$work/Cargo.toml" --target-dir "$work/target" -p tidy-3dfigure)
+  local args=(--locked --manifest-path "$work/Cargo.toml" --target-dir "$work/target")
   if ! cargo test "${args[@]}" --no-run > "$work/build.txt" 2>&1; then
     echo "DOES NOT BUILD: $1"; cat "$work/build.txt"; exit 1
   fi
@@ -23,7 +23,7 @@ run() { # name
 count=0
 missed=0
 fault() { # name, file, exact text, replacement
-  local file="$work/crates/tidy-3dfigure/$2" text rest failed
+  local file="$work/crates/$2" text rest failed
   text=$(cat "$file"; printf x)
   text=${text%x}
   rest=${text#*"$3"}
@@ -39,21 +39,21 @@ fault() { # name, file, exact text, replacement
     [ -n "$failed" ] || { echo "FAILED FOR ANOTHER REASON: $1"; cat "$work/out.txt"; exit 1; }
     echo "caught: $1: $failed"
   fi
-  cp "$work/clean/tidy-3dfigure/$2" "$file"
+  cp "$work/clean/$2" "$file"
 }
 
 run "unchanged" || { echo "the unchanged code fails its tests"; cat "$work/out.txt"; exit 1; }
 echo "passes: unchanged"
 
-f=src/lib.rs
+f=tidy-3dfigure/src/lib.rs
 fault "line numbers from 0" $f 'number: i + 1,' 'number: i,'
 fault "a bad line not reported" $f 'report(Problem::LineUnparsed);' 'let _ = Problem::LineUnparsed;'
 fault "bad letters not reported" $f 'report(Problem::NotUtf8);' 'let _ = Problem::NotUtf8;'
 fault "an empty line reported" $f '"" => continue,' '"" => report(Problem::LineUnparsed),'
 fault "two codes for one problem" $f 'Self::NotUtf8 => Self::ALL_CODES[0]' 'Self::NotUtf8 => Self::ALL_CODES[1]'
 fault "a longer command taken for !KEYWORDS" $f '.filter(|list| list.starts_with(char::is_whitespace))' '.filter(|_| true)'
-fault "a code missing from the list" outcomes.toml 'tidy.3dfigure/line.unparsed' 'tidy.3dfigure/line.unparsed2'
-f=src/colour.rs
+fault "a code missing from the list" tidy-3dfigure/outcomes.toml 'tidy.3dfigure/line.unparsed' 'tidy.3dfigure/line.unparsed2'
+f=tidy-3dfigure/src/colour.rs
 fault "red and blue swapped" $f 'let [_, r, g, b] = n' 'let [_, b, g, r] = n'
 fault "five digits taken for RGB" $f '(digits.len() == 6).then' '(digits.len() >= 5).then'
 fault "a plus sign taken for a digit" $f 'digits.chars().all(|c| c.is_digit(base))' 'digits.chars().all(|c| c.is_digit(base) || c == '"'+'"')'
@@ -73,6 +73,41 @@ fault "an edge that is no number called unknown" $f 'match ColourRef::parse(text
 fault "an edge with no colour takes 16's" $f 'self.get(n).ok_or(Problem::ColourUnknown)?.value' 'self.get(n).or(self.get(16)).ok_or(Problem::ColourUnknown)?.value'
 fault "an edge may name 16" $f 'ColourRef::InUse | ColourRef::InUseEdge => Err(Problem::ColourUnknown)' 'ColourRef::InUse => Ok(self.get(16).ok_or(Problem::ColourUnknown)?.value), ColourRef::InUseEdge => Err(Problem::ColourUnknown)'
 fault "an edge may name 24" $f 'ColourRef::InUse | ColourRef::InUseEdge => Err(Problem::ColourUnknown)' 'ColourRef::InUseEdge => Ok(self.get(24).ok_or(Problem::ColourUnknown)?.value), ColourRef::InUse => Err(Problem::ColourUnknown)'
-fault "another list exported" src/lib.rs 'include_str!("../outcomes.toml")' 'include_str!("../Cargo.toml")'
+fault "another list exported" tidy-3dfigure/src/lib.rs 'include_str!("../outcomes.toml")' 'include_str!("../Cargo.toml")'
+
+f=tidy-3dfigure/src/shape.rs
+fault "rows of the turn read as the shift" $f 'placing: Placing { turn, shift }' 'placing: Placing { turn, shift: turn[0] }'
+fault "a field too many allowed" $f 'rest.trim().is_empty().then_some(piece)' 'Some(piece)'
+fault "endless numbers taken" $f 'number.is_finite()' 'true || number.is_finite()'
+fault "names keep their capitals" $f 'text.trim().to_lowercase()' 'text.trim().to_string()'
+fault "two kinds of slash" $f ".replace('\\\\', \"/\")" ''
+fault "a name may lead out" $f '["", ".", ".."].contains(&step)' '[""].contains(&step)'
+fault "a drive allowed" $f "[':', '\\0']" "['\\0']"
+fault "bad lines not reported" $f 'Err(problem) => report(problem),' 'Err(_) => {}'
+fault "bad letters in a shape not reported" $f 'report(Problem::NotUtf8);' 'let _ = Problem::NotUtf8;'
+fault "several files in one not reported" $f 'report(Problem::ManyInOne);' 'let _ = Problem::ManyInOne;'
+fault "guides read as ends" $f 'guides: [point()?, point()?],' 'guides: { let g = [point()?, point()?]; [g[1], g[0]] },'
+
+f=tidy-3dfigure/src/gather.rs
+fault "a missing file not reported" $f '} else if files.get(part).is_none_or(Option::is_none) {' '} else if files.get(part).is_none_or(Option::is_none) && false {'
+fault "a file inside itself only when straight" $f 'self.open.contains(&part.as_str())' 'self.open.last() == Some(&part.as_str())'
+fault "used twice taken for inside itself" $f 'self.open.pop();' ''
+fault "bad pieces kept" $f 'problem.is_none()' 'true'
+fault "bytes not limited" $f 'bytes.len() > self.limits.bytes_per_file' 'false'
+fault "one byte too few" $f 'bytes.len() > self.limits.bytes_per_file' 'bytes.len() >= self.limits.bytes_per_file'
+fault "one line too few" $f '.count() > self.limits.lines_per_file' '.count() >= self.limits.lines_per_file'
+fault "one file too many" $f 'self.files.len() == self.limits.files' 'self.files.len() == self.limits.files + 1'
+fault "only the first way down counts" $f 'above + known > self.limit' 'false'
+fault "one level too few" $f 'if above == self.limit {' 'if above + 1 == self.limit {'
+fault "only the last smaller part counts" $f 'below = below.max(self.levels_of(part)?);' 'below = self.levels_of(part)?;'
+fault "the top's own pieces in the wrong order" $f 'shape.diagnostics.sort();' 'shape.diagnostics.reverse();'
+
+f=tidy-3dfigure-fs/src/lib.rs
+fault "primitives before parts" $f '["parts", "p", "models"]' '["p", "parts", "models"]'
+fault "models not looked in" $f 'const FOLDERS: [&str; 3] = ["parts", "p", "models"]' 'const FOLDERS: [&str; 2] = ["parts", "p"]'
+fault "a file that cannot be read is called missing" $f 'Err(reason) => return Err(LibraryError::Unreadable { path, reason }),' 'Err(_) => {}'
+fault "a whole large file read" $f '.take(most)' '.take(u64::MAX)'
+fault "one byte short of the limit" $f 'as u64 + 1;' 'as u64;'
+
 echo "$count faults, $missed not caught"
 [ "$missed" -eq 0 ]
