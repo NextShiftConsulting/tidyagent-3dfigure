@@ -79,6 +79,9 @@ impl From<Stop> for LibraryError {
 
 /// An unpacked parts library. Nothing is read before it is asked for.
 ///
+/// The folder must not change while it is read. A file is checked and then opened, so someone who
+/// can swap it for a link in between could lead the reading out of the library.
+///
 /// File names in the folder must be in small letters, as in the official library. On Linux another
 /// spelling is not found, and so is reported as missing.
 #[derive(Debug, Clone)]
