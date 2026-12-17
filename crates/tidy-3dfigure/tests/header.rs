@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-use tidy_3dfigure::{Diagnostic, Header, Problem};
+use tidy_3dfigure::{Diagnostic, PartLabel, Problem};
 
 #[test]
 fn keywords_are_read_from_every_line_up_to_the_geometry() {
-    let h = Header::read(
+    let h = PartLabel::read(
         b"\xef\xbb\xbf0 Test Head with Smile Print\r\n0 Name: test01.dat\r\n\r\n\
           0 !KEYWORDS Set 1, Space,\r\n0 !KEYWORDS SiteB 123x45b, SiteA 123x45a\r\n\
           1 16 0 0 0\r\n0 !KEYWORDS SiteA late\r\n",
@@ -18,7 +18,7 @@ fn keywords_are_read_from_every_line_up_to_the_geometry() {
 
 #[test]
 fn only_the_keywords_command_itself_gives_keywords() {
-    let h = Header::read(
+    let h = PartLabel::read(
         b"0 x\n0 !KEYWORDS_EXTRA SiteA 1\n0 !KEYWORDSX SiteA 2\n0 !KEYWORDS\n0 !KEYWORDS\tSiteA 3\n",
     );
     assert_eq!(h.keywords, ["SiteA 3"]);
@@ -27,16 +27,16 @@ fn only_the_keywords_command_itself_gives_keywords() {
 
 #[test]
 fn a_number_is_found_behind_other_words_and_in_capitals() {
-    let h = Header::read(b"0 x\n0 !KEYWORDS Set 9 SITEA 123X46, SiteA, sitea 2 3");
+    let h = PartLabel::read(b"0 x\n0 !KEYWORDS Set 9 SITEA 123X46, SiteA, sitea 2 3");
     assert_eq!(h.numbers("SiteA").collect::<Vec<_>>(), ["123X46", "2"]);
 }
 
 #[test]
 fn bad_files_are_read_as_far_as_they_go() {
-    let empty = Header::read(b"");
+    let empty = PartLabel::read(b"");
     assert_eq!((empty.description.as_str(), empty.keywords.len()), ("", 0));
     // Bytes that are not text, and a line of no known kind, do not stop the reading.
-    let h = Header::read(b"0 Caf\xe9\r\n\r\nnonsense\r\n0 !KEYWORDS SiteA 2\n");
+    let h = PartLabel::read(b"0 Caf\xe9\r\n\r\nnonsense\r\n0 !KEYWORDS SiteA 2\n");
     let problem = |line, problem| Diagnostic { line, problem };
     let both = [
         problem(1, Problem::NotUtf8),
@@ -47,7 +47,7 @@ fn bad_files_are_read_as_far_as_they_go() {
     assert_eq!(h.numbers("SiteA").collect::<Vec<_>>(), ["2"]);
     // Geometry first: there is no header.
     assert_eq!(
-        Header::read(b"1 16 0 0 0\n0 !KEYWORDS SiteA 2")
+        PartLabel::read(b"1 16 0 0 0\n0 !KEYWORDS SiteA 2")
             .keywords
             .len(),
         0
@@ -56,10 +56,10 @@ fn bad_files_are_read_as_far_as_they_go() {
 
 #[test]
 fn problems_after_the_header_are_not_the_headers() {
-    let h = Header::read(b"0 x\n  1 16 0 0 0\nnonsense \xe9\n");
+    let h = PartLabel::read(b"0 x\n  1 16 0 0 0\nnonsense \xe9\n");
     assert_eq!(h.diagnostics, []);
     // One line can have both problems.
-    let problems = Header::read(b"\xe9").diagnostics;
+    let problems = PartLabel::read(b"\xe9").diagnostics;
     let problems: Vec<_> = problems.iter().map(|d| (d.line, d.problem)).collect();
     assert_eq!(
         problems,

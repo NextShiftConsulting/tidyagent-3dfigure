@@ -57,8 +57,8 @@ f=src/colour.rs
 fault "red and blue swapped" $f 'let [_, r, g, b] = n' 'let [_, b, g, r] = n'
 fault "five digits taken for RGB" $f '(digits.len() == 6).then' '(digits.len() >= 5).then'
 fault "a plus sign taken for a digit" $f 'digits.chars().all(|c| c.is_digit(base))' 'digits.chars().all(|c| c.is_digit(base) || c == '"'+'"')'
-fault "16 is an ordinary colour" $f '16 => Self::Main,' '17 => Self::Main,'
-fault "24 takes the main colour" $f 'Ok(Colour::direct(current.edge))' 'Ok(Colour::direct(current.value))'
+fault "16 is an ordinary colour" $f '16 => Self::InUse,' '17 => Self::InUse,'
+fault "24 takes the main colour" $f 'Ok(Colour::plain(current.edge))' 'Ok(Colour::plain(current.value))'
 fault "five digits taken for a direct colour" $f 'let six = digits.len() == 6;' 'let six = digits.len() >= 5;'
 fault "0x3 taken for a direct colour" $f 'text.strip_prefix("0x2")' 'text.strip_prefix("0x2").or_else(|| text.strip_prefix("0x3"))'
 fault "a second definition counts" $f 'if table.colours.contains_key(&code) =>' 'if false && table.colours.contains_key(&code) =>'
@@ -71,8 +71,8 @@ fault "bad definitions not reported" $f 'Err(problem) => problems.push(problem),
 fault "a capital X read in RGB" $f '.or_else(|| text.strip_prefix("0x"))?' '.or_else(|| text.strip_prefix("0x")).or_else(|| text.strip_prefix("0X"))?'
 fault "an edge that is no number called unknown" $f 'match ColourRef::parse(text).ok_or(Problem::LineUnparsed)?' 'match ColourRef::parse(text).ok_or(Problem::ColourUnknown)?'
 fault "an edge with no colour takes 16's" $f 'self.get(n).ok_or(Problem::ColourUnknown)?.value' 'self.get(n).or(self.get(16)).ok_or(Problem::ColourUnknown)?.value'
-fault "an edge may name 16" $f 'ColourRef::Main | ColourRef::Edge => Err(Problem::ColourUnknown)' 'ColourRef::Main => Ok(self.get(16).ok_or(Problem::ColourUnknown)?.value), ColourRef::Edge => Err(Problem::ColourUnknown)'
-fault "an edge may name 24" $f 'ColourRef::Main | ColourRef::Edge => Err(Problem::ColourUnknown)' 'ColourRef::Edge => Ok(self.get(24).ok_or(Problem::ColourUnknown)?.value), ColourRef::Main => Err(Problem::ColourUnknown)'
+fault "an edge may name 16" $f 'ColourRef::InUse | ColourRef::InUseEdge => Err(Problem::ColourUnknown)' 'ColourRef::InUse => Ok(self.get(16).ok_or(Problem::ColourUnknown)?.value), ColourRef::InUseEdge => Err(Problem::ColourUnknown)'
+fault "an edge may name 24" $f 'ColourRef::InUse | ColourRef::InUseEdge => Err(Problem::ColourUnknown)' 'ColourRef::InUseEdge => Ok(self.get(24).ok_or(Problem::ColourUnknown)?.value), ColourRef::InUse => Err(Problem::ColourUnknown)'
 fault "another list exported" src/lib.rs 'include_str!("../outcomes.toml")' 'include_str!("../Cargo.toml")'
 echo "$count faults, $missed not caught"
 [ "$missed" -eq 0 ]

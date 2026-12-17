@@ -26,6 +26,10 @@ bash scripts/purity-guard.sh . && bash scripts/purity-guard-selftest.sh
 
 `bash scripts/faults.sh` puts deliberate faults into a copy of the code and shows that a test catches each one. It takes some minutes and is run by hand.
 
+## Our own code
+
+This code is written from the published LDraw file format, and takes nothing from another program. Where a name is a word of that format (`VALUE`, `EDGE`, `PEARLESCENT`), we use the same word; the other names are ours.
+
 ## File format
 
 The engine reads part files in the LDraw file format. LDraw is a trademark of the Jessiman Estate, and this project is not part of LDraw or connected to it. This repository does not contain LDraw library files or data made from them.
