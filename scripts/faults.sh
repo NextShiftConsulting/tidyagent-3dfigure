@@ -106,6 +106,8 @@ f=tidy-3dfigure-fs/src/lib.rs
 fault "primitives before parts" $f '["parts", "p", "models"]' '["p", "parts", "models"]'
 fault "models not looked in" $f 'const FOLDERS: [&str; 3] = ["parts", "p", "models"]' 'const FOLDERS: [&str; 2] = ["parts", "p"]'
 fault "a file that cannot be read is called missing" $f 'Err(reason) => return Err(LibraryError::Unreadable { path, reason }),' 'Err(_) => {}'
+fault "a link may lead out" $f '!path.starts_with(root) || ' ''
+fault "a folder taken for a file" $f ' || !path.is_file()' ''
 fault "a whole large file read" $f '.take(most)' '.take(u64::MAX)'
 fault "one byte short of the limit" $f 'as u64 + 1;' 'as u64;'
 

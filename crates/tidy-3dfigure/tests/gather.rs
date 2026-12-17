@@ -99,6 +99,13 @@ fn over_a_limit_there_is_no_model() {
         assert!(text.contains(words) && text.contains(end), "{text}");
     };
     stopped(|l| l.files = 3, "model.too_many_files", "3");
+    // A missing file counts too.
+    let limits = Limits {
+        files: 2,
+        ..Limits::default()
+    };
+    assert!(gather(&[("top", "gone")], limits).is_ok());
+    assert!(gather(&[("top", "gone lost")], limits).is_err());
     stopped(|l| l.levels = 2, "model.too_many_levels", "c");
     stopped(|l| l.bytes_per_file = 84, "file.too_large", "top");
     stopped(|l| l.lines_per_file = 2, "file.too_long", "top");

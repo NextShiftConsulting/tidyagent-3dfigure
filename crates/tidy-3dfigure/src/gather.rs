@@ -28,6 +28,7 @@ use crate::{Diagnostic, PartShape, Piece, Problem};
 pub struct Limits {
     pub bytes_per_file: usize,
     pub lines_per_file: usize,
+    /// Different names, found or not: a list of made-up names must end too.
     pub files: usize,
     /// A model that uses no smaller part has one level.
     pub levels: usize,

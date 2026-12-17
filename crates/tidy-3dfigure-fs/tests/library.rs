@@ -83,7 +83,42 @@ fn what_cannot_be_opened_is_said() {
     let e = library.model("gone.dat").unwrap_err();
     assert!(matches!(e, LibraryError::NotFound { .. }) && e.to_string().contains("gone.dat"));
     let e = library.bytes_of("folder.dat").unwrap_err();
+    assert!(
+        e.to_string().contains("not a file inside the library"),
+        "{e}"
+    );
     assert!(matches!(e, LibraryError::Unreadable { .. }) && e.to_string().contains("folder.dat"));
+}
+
+#[test]
+fn a_folder_that_is_not_there_is_said() {
+    let library = PartsFolder::new("/no/such/library", Limits::default());
+    let e = library.model_from("mine", AT.replace("16", "1 x").as_bytes());
+    assert!(e.is_ok(), "nothing was wanted from it");
+    let e = library.model_from("mine", format!("{AT} cup.dat").as_bytes());
+    let e = e.unwrap_err();
+    assert!(matches!(e, LibraryError::Unreadable { .. }) && e.to_string().contains("/no/such"));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_may_not_lead_out_of_the_library() {
+    use std::os::unix::fs::symlink;
+    let (f, outside) = (Folder::new("links"), Folder::new("outside"));
+    outside.file("secret.txt", "secret");
+    f.file("parts/cup.dat", "0 Cup");
+    symlink("cup.dat", f.0.join("parts/mug.dat")).unwrap();
+    symlink(outside.0.join("secret.txt"), f.0.join("parts/out.dat")).unwrap();
+    assert_eq!(
+        f.library().bytes_of("mug.dat").unwrap(),
+        Some(b"0 Cup".to_vec())
+    );
+    let e = f.library().bytes_of("out.dat").unwrap_err();
+    assert!(matches!(e, LibraryError::Unreadable { .. }), "{e}");
+    // The library folder itself may be a link.
+    symlink(&f.0, outside.0.join("library")).unwrap();
+    let library = PartsFolder::new(outside.0.join("library"), Limits::default());
+    assert!(library.bytes_of("cup.dat").unwrap().is_some());
 }
 
 #[test]

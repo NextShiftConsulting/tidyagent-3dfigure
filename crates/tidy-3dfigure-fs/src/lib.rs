@@ -51,6 +51,9 @@ impl From<Stop> for LibraryError {
 }
 
 /// An unpacked parts library. Nothing is read before it is asked for.
+///
+/// File names in the folder must be in small letters, as in the official library. On Linux another
+/// spelling is not found, and so is reported as missing.
 #[derive(Debug, Clone)]
 pub struct PartsFolder {
     root: PathBuf,
@@ -70,9 +73,14 @@ impl PartsFolder {
     pub fn bytes_of(&self, name: &str) -> Result<Option<Vec<u8>>, LibraryError> {
         let name =
             library_name(name).map_err(|_| LibraryError::NameRefused { name: name.into() })?;
+        let root = self.root.canonicalize();
+        let root = root.map_err(|reason| LibraryError::Unreadable {
+            path: self.root.clone(),
+            reason,
+        })?;
         for folder in FOLDERS {
-            let path = self.root.join(folder).join(&name);
-            match self.read(&path) {
+            let path = root.join(folder).join(&name);
+            match self.read(&root, &path) {
                 Ok(bytes) => return Ok(Some(bytes)),
                 Err(e) if e.kind() == io::ErrorKind::NotFound => {}
                 Err(reason) => return Err(LibraryError::Unreadable { path, reason }),
@@ -81,8 +89,13 @@ impl PartsFolder {
         Ok(None)
     }
 
-    /// One byte over the limit is enough for the engine to refuse it.
-    fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
+    /// One byte over the limit is enough for the engine to refuse it. A link may not lead out of
+    /// the library: whoever made the library would then choose what is read on this computer.
+    fn read(&self, root: &Path, path: &Path) -> io::Result<Vec<u8>> {
+        let path = path.canonicalize()?;
+        if !path.starts_with(root) || !path.is_file() {
+            return Err(io::Error::other("not a file inside the library"));
+        }
         let mut bytes = Vec::new();
         let most = self.limits.bytes_per_file as u64 + 1;
         File::open(path)?.take(most).read_to_end(&mut bytes)?;
