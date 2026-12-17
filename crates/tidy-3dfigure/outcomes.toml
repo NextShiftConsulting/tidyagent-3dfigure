@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-# Outcome list for tidy-3dfigure: what can be wrong in a part file (LDraw file format).
-# These are problems on one line, returned beside the result. Reading goes on; a caller that is
-# strict may turn one into a failure, which is why they have a failure class.
+# Outcome list for tidy-3dfigure and tidy-3dfigure-fs (part files in the LDraw file format).
+# First the problems on one line, which are returned beside the result. Reading goes on; a caller
+# that is strict may turn one into a failure, which is why they have a failure class.
+# Then, from file.too_large on, what stops the work: there is no result.
 
 format_version = 1
 program = "tidy.3dfigure"
@@ -39,8 +40,8 @@ kind = "failed"
 class = "invalid_input"
 next_action = "fix_the_input"
 retry = false
-message.a = "This model needs a part file that isn't in the library. The rest was still read."
-message.d = "A line names a file that was not found. The line was left out."
+message.a = "This figure needs a part file that isn't in the library. The rest was still read."
+message.d = "A line names a file that was not found, and the line was left out. Or the file asked for is not in the library: then there is no result."
 
 [[outcome]]
 code = "tidy.3dfigure/file.in_itself"
@@ -48,7 +49,7 @@ kind = "failed"
 class = "invalid_input"
 next_action = "fix_the_input"
 retry = false
-message.a = "A part file in this model is made of itself, which can't be drawn. That piece was left out."
+message.a = "A part file in this figure is made of itself, which can't be drawn. That piece was left out."
 message.d = "A line would put a file inside itself, straight or through other files. The line was left out."
 
 [[outcome]]
@@ -58,7 +59,7 @@ class = "invalid_input"
 next_action = "fix_the_input"
 retry = false
 message.a = "A line in this part file points outside the library, so it was left out."
-message.d = "A file name on a line holds `..`, an empty step, a drive or a full path. It was never looked for."
+message.d = "A file name on a line holds `..`, an empty step, a drive or a full path. It was never looked for. If it is the name asked for, there is no result."
 
 [[outcome]]
 code = "tidy.3dfigure/file.many_in_one"
@@ -66,41 +67,77 @@ kind = "failed"
 class = "invalid_input"
 next_action = "fix_the_input"
 retry = false
-message.a = "This file holds several models in one. Split it into one file for each."
+message.a = "This file holds several files in one. Split it up."
 message.d = "A `0 FILE` line. Files with several files in them are not split up yet, so their pieces would be mixed."
 
 [[outcome]]
 code = "tidy.3dfigure/file.too_large"
 kind = "failed"
-class = "invalid_input"
-next_action = "fix_the_input"
+class = "limit_reached"
+next_action = "ask_for_permission"
 retry = false
-message.a = "A part file in this model is too big to read. Check that it is the right file."
-message.d = "A file has more bytes than Limits::bytes_per_file. No model was made."
+message.a = "A part file in this figure is too big. Check that it is the right file, or ask for a higher limit."
+message.d = "A file has more bytes than Limits::bytes_per_file."
 
 [[outcome]]
 code = "tidy.3dfigure/file.too_long"
 kind = "failed"
-class = "invalid_input"
-next_action = "fix_the_input"
+class = "limit_reached"
+next_action = "ask_for_permission"
 retry = false
-message.a = "A part file in this model has too many lines. Check that it is the right file."
-message.d = "A file has more lines than Limits::lines_per_file. No model was made."
+message.a = "A part file in this figure has too many lines. Check that it is the right file, or ask for a higher limit."
+message.d = "A file has more lines than Limits::lines_per_file."
 
 [[outcome]]
-code = "tidy.3dfigure/model.too_many_files"
+code = "tidy.3dfigure/file.too_many_bytes"
+kind = "failed"
+class = "limit_reached"
+next_action = "ask_for_permission"
+retry = false
+message.a = "The part files of this figure are too big together. Use fewer parts, or ask for a higher limit."
+message.d = "All files together have more bytes than Limits::bytes_in_all."
+
+[[outcome]]
+code = "tidy.3dfigure/file.too_many"
+kind = "failed"
+class = "limit_reached"
+next_action = "ask_for_permission"
+retry = false
+message.a = "This figure is made of too many files. Use fewer parts, or ask for a higher limit."
+message.d = "More different names than Limits::files, found or not."
+
+[[outcome]]
+code = "tidy.3dfigure/file.too_deep"
+kind = "failed"
+class = "limit_reached"
+next_action = "ask_for_permission"
+retry = false
+message.a = "The parts in this figure go too many levels deep. Check the part files, or ask for a higher limit."
+message.d = "A file is more levels below the top than Limits::levels."
+
+[[outcome]]
+code = "tidy.3dfigure/file.not_wanted"
+kind = "failed"
+class = "internal"
+next_action = "report_a_bug"
+retry = false
+message.a = "Something went wrong in this program. Please report it."
+message.d = "Gathering::give got a name that Gathering::wanted did not give. The caller has a bug."
+
+[[outcome]]
+code = "tidy.3dfigure/file.unreadable"
+kind = "failed"
+class = "unavailable"
+next_action = "try_again_later"
+retry = true
+message.a = "A part file or the library folder can't be opened. Check that the folder is there, then try again."
+message.d = "The operating system refused to open or read the path, for a reason other than that no such file is there."
+
+[[outcome]]
+code = "tidy.3dfigure/file.outside_library"
 kind = "failed"
 class = "invalid_input"
 next_action = "fix_the_input"
 retry = false
-message.a = "This model is made of too many files. Split it into smaller models."
-message.d = "More distinct files than Limits::files. No model was made."
-
-[[outcome]]
-code = "tidy.3dfigure/model.too_many_levels"
-kind = "failed"
-class = "invalid_input"
-next_action = "fix_the_input"
-retry = false
-message.a = "The parts in this model go too many levels deep. Check the part files."
-message.d = "A file is more levels below the top than Limits::levels. No model was made."
+message.a = "A link in the parts library leads out of it, so it was not opened. Put the file itself in the library."
+message.d = "A path in the library leads, through a symbolic link, to a place outside the library folder."

@@ -5,8 +5,8 @@
 //! - A number may be whole, decimal or with an exponent, as in the official library. It must be
 //!   finite.
 //! - A line with a field too few or too many is a problem, and gives nothing.
-//! - A part's file name is the rest of its line, so it may hold spaces. Case does not count, and
-//!   `\` is `/`: `S\x.DAT` is `s/x.dat`.
+//! - A part's file name is the rest of its line, so it may hold spaces. The case of the letters
+//!   a to z does not count, and `\` is `/`: `S\x.DAT` is `s/x.dat`.
 //! - A name that could lead out of the library (`..`, a full path, a drive) is a problem.
 //!
 //! A file that holds several files (`0 FILE`) is not split up yet. It is a problem, not a guess.
@@ -153,7 +153,7 @@ fn decimal(word: &str) -> Option<f64> {
 
 /// A file name as the library knows it. Two spellings of one file give one name.
 pub fn library_name(text: &str) -> Result<String, Problem> {
-    let name = text.trim().to_lowercase().replace('\\', "/");
+    let name = text.trim_ascii().to_ascii_lowercase().replace('\\', "/");
     if name.is_empty() {
         return Err(Problem::LineUnparsed);
     }

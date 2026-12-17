@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Opens files for tidy-3dfigure, which opens none itself: a folder with an unpacked parts library
-//! (`parts/`, `p/`, `models/`), and the loop that gives a model every file it wants.
+//! (`parts/`, `p/`, `models/`), and the loop that gives the engine every file it wants.
 
 use std::fmt;
 use std::fs::File;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
-use tidy_3dfigure::{library_name, GatheredModel, Gathering, Limits, Stop};
+use tidy_3dfigure::{library_name, GatheredParts, Gathering, Limits, Problem, Stop};
 
 /// The folders a name is looked for in, in this order.
 const FOLDERS: [&str; 3] = ["parts", "p", "models"];
@@ -19,26 +19,53 @@ pub enum LibraryError {
     NameRefused {
         name: String,
     },
-    /// No such file. For the smaller parts of a model this is not an error but a diagnostic.
+    /// No such file. For the smaller parts of a file this is not an error but a diagnostic.
     NotFound {
         name: String,
     },
-    /// The file is there and cannot be read.
+    /// The library folder is not there, or a file in it cannot be read.
     Unreadable {
         path: PathBuf,
         reason: io::Error,
     },
+    /// A link at this path leads out of the library. It was not opened.
+    OutsideLibrary {
+        path: PathBuf,
+    },
     Stopped(Stop),
+}
+
+impl LibraryError {
+    /// The codes that only this crate gives. They are in the engine's outcome list too.
+    pub const OWN_CODES: &'static [&'static str] = &[
+        "tidy.3dfigure/file.unreadable",
+        "tidy.3dfigure/file.outside_library",
+    ];
+
+    pub fn outcome_code(&self) -> &'static str {
+        match self {
+            Self::NameRefused { .. } => Problem::NameRefused.outcome_code(),
+            Self::NotFound { .. } => Problem::FileMissing.outcome_code(),
+            Self::Unreadable { .. } => Self::OWN_CODES[0],
+            Self::OutsideLibrary { .. } => Self::OWN_CODES[1],
+            Self::Stopped(stop) => stop.outcome_code(),
+        }
+    }
 }
 
 impl fmt::Display for LibraryError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NameRefused { name } => write!(f, "{name:?} is not a name in a parts library"),
-            Self::NotFound { name } => write!(f, "{name} is not in the parts library"),
-            Self::Unreadable { path, reason } => write!(f, "read {}: {reason}", path.display()),
-            Self::Stopped(stop) => stop.fmt(f),
+            Self::NameRefused { name } => write!(f, "{name:?} is not a name in a parts library")?,
+            Self::NotFound { name } => write!(f, "{name} is not in the parts library")?,
+            Self::Unreadable { path, reason } => write!(f, "read {}: {reason}", path.display())?,
+            Self::OutsideLibrary { path } => {
+                write!(f, "{} is a link out of the library", path.display())?
+            }
+            // It says its own code.
+            Self::Stopped(stop) => return stop.fmt(f),
         }
+        write!(f, " ({})", self.outcome_code())
     }
 }
 
@@ -70,49 +97,54 @@ impl PartsFolder {
     }
 
     /// The bytes of a file by its library name, in any spelling. `None`: there is no such file.
+    /// A folder, or anything else that is not a plain file, is not one.
     pub fn bytes_of(&self, name: &str) -> Result<Option<Vec<u8>>, LibraryError> {
-        let name =
-            library_name(name).map_err(|_| LibraryError::NameRefused { name: name.into() })?;
-        let root = self.root.canonicalize();
-        let root = root.map_err(|reason| LibraryError::Unreadable {
-            path: self.root.clone(),
+        let name = known_name(name)?;
+        let unreadable = |path: &Path, reason| LibraryError::Unreadable {
+            path: path.into(),
             reason,
-        })?;
+        };
+        let root = self.root.canonicalize();
+        let root = root.map_err(|e| unreadable(&self.root, e))?;
         for folder in FOLDERS {
             let path = root.join(folder).join(&name);
-            match self.read(&root, &path) {
-                Ok(bytes) => return Ok(Some(bytes)),
-                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-                Err(reason) => return Err(LibraryError::Unreadable { path, reason }),
+            // Links are followed first: whoever made the library must not choose what else is
+            // read on this computer. (A hard link can't be told from a file.)
+            let real = match path.canonicalize() {
+                Ok(real) => real,
+                Err(e) if not_there(&e) => continue,
+                Err(e) => return Err(unreadable(&path, e)),
+            };
+            if !real.starts_with(&root) {
+                return Err(LibraryError::OutsideLibrary { path });
+            }
+            if real.metadata().map_err(|e| unreadable(&path, e))?.is_file() {
+                let bytes = self.read(&real).map_err(|e| unreadable(&path, e))?;
+                return Ok(Some(bytes));
             }
         }
         Ok(None)
     }
 
-    /// One byte over the limit is enough for the engine to refuse it. A link may not lead out of
-    /// the library: whoever made the library would then choose what is read on this computer.
-    fn read(&self, root: &Path, path: &Path) -> io::Result<Vec<u8>> {
-        let path = path.canonicalize()?;
-        if !path.starts_with(root) || !path.is_file() {
-            return Err(io::Error::other("not a file inside the library"));
-        }
+    /// One byte over the limit is enough for the engine to refuse it.
+    fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
         let mut bytes = Vec::new();
-        let most = self.limits.bytes_per_file as u64 + 1;
+        let most = (self.limits.bytes_per_file as u64).saturating_add(1);
         File::open(path)?.take(most).read_to_end(&mut bytes)?;
         Ok(bytes)
     }
 
-    /// A model that is itself in the library, such as `cup.dat`.
-    pub fn model(&self, name: &str) -> Result<GatheredModel, LibraryError> {
-        let bytes = self.bytes_of(name)?;
-        let bytes = bytes.ok_or_else(|| LibraryError::NotFound { name: name.into() })?;
-        let name =
-            library_name(name).map_err(|_| LibraryError::NameRefused { name: name.into() })?;
-        self.model_from(&name, &bytes)
+    /// Every file that a file of the library, such as `cup.dat`, is made of.
+    pub fn gather(&self, name: &str) -> Result<GatheredParts, LibraryError> {
+        let name = known_name(name)?;
+        match self.bytes_of(&name)? {
+            Some(bytes) => self.gather_from(&name, &bytes),
+            None => Err(LibraryError::NotFound { name }),
+        }
     }
 
-    /// A model from anywhere; its smaller parts come from the library.
-    pub fn model_from(&self, name: &str, bytes: &[u8]) -> Result<GatheredModel, LibraryError> {
+    /// The same for a file from anywhere; its smaller parts come from the library.
+    pub fn gather_from(&self, name: &str, bytes: &[u8]) -> Result<GatheredParts, LibraryError> {
         let mut gathering = Gathering::start(name, bytes, self.limits)?;
         while let Some(wanted) = gathering.wanted() {
             let found = self.bytes_of(&wanted)?;
@@ -120,4 +152,15 @@ impl PartsFolder {
         }
         Ok(gathering.finish()?)
     }
+}
+
+fn known_name(name: &str) -> Result<String, LibraryError> {
+    library_name(name).map_err(|_| LibraryError::NameRefused { name: name.into() })
+}
+
+/// Also when a step on the way is a file and not a folder, or the name is longer than the system
+/// allows: no file has such a name.
+fn not_there(e: &io::Error) -> bool {
+    use io::ErrorKind::{InvalidFilename, NotADirectory, NotFound};
+    matches!(e.kind(), NotFound | NotADirectory | InvalidFilename)
 }

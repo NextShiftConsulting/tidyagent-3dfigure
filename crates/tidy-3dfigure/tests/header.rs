@@ -67,20 +67,20 @@ fn problems_after_the_header_are_not_the_headers() {
     );
 }
 
-/// `outcomes.toml` lists exactly the codes this crate returns. Checked here with no dependency;
-/// the full outcome-list check runs where that crate is available.
+/// `outcomes.toml` lists every code this crate gives. That it lists no others is checked in
+/// tidy-3dfigure-fs, whose codes it has too. Checked here with no dependency; the full outcome-list
+/// check runs where that crate is available.
 #[test]
 fn the_outcome_list_covers_every_code() {
     let text = tidy_3dfigure::OUTCOMES_TOML;
-    let mut listed: Vec<&str> = text
+    let listed: Vec<&str> = text
         .lines()
         .filter_map(|l| l.trim().strip_prefix("code = \""))
         .filter_map(|l| l.strip_suffix('"'))
         .collect();
-    listed.sort_unstable();
-    let mut ours = [Problem::ALL_CODES, Stop::ALL_CODES].concat();
-    ours.sort_unstable();
-    assert_eq!(listed, ours);
+    for code in [Problem::ALL_CODES, Stop::ALL_CODES].concat() {
+        assert!(listed.contains(&code), "{code}");
+    }
     assert!(text
         .lines()
         .any(|l| l.trim() == "program = \"tidy.3dfigure\""));

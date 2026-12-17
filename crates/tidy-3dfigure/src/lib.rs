@@ -16,11 +16,11 @@ mod gather;
 mod shape;
 
 pub use colour::{Colour, ColourRef, ColourTable, Rgb, SurfaceLook};
-pub use gather::{FileDiagnostic, GatheredModel, Gathering, Limits, Stop};
+pub use gather::{FileDiagnostic, GatheredParts, Gathering, Limits, Stop};
 pub use shape::{library_name, PartShape, Piece, Placing, Point};
 
-/// The text of `outcomes.toml`: every code of this crate, with plain words and what to do next. For
-/// programs that show or check such lists.
+/// The text of `outcomes.toml`: every code of this crate and of tidy-3dfigure-fs, with plain words
+/// and what to do next. For programs that show or check such lists.
 pub const OUTCOMES_TOML: &str = include_str!("../outcomes.toml");
 
 /// What went wrong on a line. Reading went on after it.
@@ -45,7 +45,7 @@ pub enum Problem {
 }
 
 impl Problem {
-    /// Every code this crate can return; `outcomes.toml` must list exactly these.
+    /// Every code this type can give; `outcomes.toml` lists them.
     pub const ALL_CODES: &'static [&'static str] = &[
         "tidy.3dfigure/header.not_utf8",
         "tidy.3dfigure/line.unparsed",

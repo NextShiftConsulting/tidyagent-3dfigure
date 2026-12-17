@@ -79,7 +79,7 @@ f=tidy-3dfigure/src/shape.rs
 fault "rows of the turn read as the shift" $f 'placing: Placing { turn, shift }' 'placing: Placing { turn, shift: turn[0] }'
 fault "a field too many allowed" $f 'rest.trim().is_empty().then_some(piece)' 'Some(piece)'
 fault "endless numbers taken" $f 'number.is_finite()' 'true || number.is_finite()'
-fault "names keep their capitals" $f 'text.trim().to_lowercase()' 'text.trim().to_string()'
+fault "names keep their capitals" $f 'text.trim_ascii().to_ascii_lowercase()' 'text.trim_ascii().to_string()'
 fault "two kinds of slash" $f ".replace('\\\\', \"/\")" ''
 fault "a name may lead out" $f '["", ".", ".."].contains(&step)' '[""].contains(&step)'
 fault "a drive allowed" $f "[':', '\\0']" "['\\0']"
@@ -89,27 +89,47 @@ fault "several files in one not reported" $f 'report(Problem::ManyInOne);' 'let 
 fault "guides read as ends" $f 'guides: [point()?, point()?],' 'guides: { let g = [point()?, point()?]; [g[1], g[0]] },'
 
 f=tidy-3dfigure/src/gather.rs
-fault "a missing file not reported" $f '} else if files.get(part).is_none_or(Option::is_none) {' '} else if files.get(part).is_none_or(Option::is_none) && false {'
-fault "a file inside itself only when straight" $f 'self.open.contains(&part.as_str())' 'self.open.last() == Some(&part.as_str())'
-fault "used twice taken for inside itself" $f 'self.open.pop();' ''
+fault "a missing file not reported" $f '(None, None) => Problem::FileMissing,' '(None, None) => continue,'
+fault "a file inside itself only when straight" $f '(Some(None), _) => Problem::FileInItself,' '(Some(None), _) => { if part != step.name { continue; } Problem::FileInItself }'
+fault "used twice taken for inside itself" $f 'self.levels.insert(name, Some(levels));' ''
 fault "bad pieces kept" $f 'problem.is_none()' 'true'
 fault "bytes not limited" $f 'bytes.len() > self.limits.bytes_per_file' 'false'
 fault "one byte too few" $f 'bytes.len() > self.limits.bytes_per_file' 'bytes.len() >= self.limits.bytes_per_file'
 fault "one line too few" $f '.count() > self.limits.lines_per_file' '.count() >= self.limits.lines_per_file'
 fault "one file too many" $f 'self.files.len() == self.limits.files' 'self.files.len() == self.limits.files + 1'
-fault "only the first way down counts" $f 'above + known > self.limit' 'false'
-fault "one level too few" $f 'if above == self.limit {' 'if above + 1 == self.limit {'
-fault "only the last smaller part counts" $f 'below = below.max(self.levels_of(part)?);' 'below = self.levels_of(part)?;'
+fault "only the first way down counts" $f 'self.open.len() + levels > self.limit' 'false && self.open.len() + levels > self.limit'
+fault "one level too few" $f 'if self.open.len() == self.limit {' 'if self.open.len() + 1 == self.limit {'
+fault "only the last smaller part counts" $f 'above.below = above.below.max(levels);' 'above.below = levels;'
+fault "a part met again does not count" $f 'step.below = step.below.max(*levels);' ''
+fault "bytes together not limited" $f 'bytes.len() > limit - self.bytes' 'false'
+fault "bytes together not added up" $f 'self.bytes += bytes.len();' ''
+fault "one byte too few in all" $f 'bytes.len() > limit - self.bytes' 'bytes.len() >= limit - self.bytes'
+fault "a file that nobody wanted taken" $f 'if !self.wanted.contains(name) {' 'if false {'
+fault "the top's name kept in another spelling" $f 'library_name(top).unwrap_or_else(|_| top.to_string())' 'top.to_string()'
+fault "another limit by default: bytes" $f 'bytes_per_file: 8 << 20,' 'bytes_per_file: 9 << 20,'
+fault "another limit by default: bytes in all" $f 'bytes_in_all: 64 << 20,' 'bytes_in_all: 65 << 20,'
+fault "another limit by default: lines" $f 'lines_per_file: 200_000,' 'lines_per_file: 200_001,'
+fault "another limit by default: files" $f 'files: 20_000,' 'files: 20_001,'
+fault "another limit by default: levels" $f 'levels: 32,' 'levels: 33,'
 fault "the top's own pieces in the wrong order" $f 'shape.diagnostics.sort();' 'shape.diagnostics.reverse();'
 
 f=tidy-3dfigure-fs/src/lib.rs
 fault "primitives before parts" $f '["parts", "p", "models"]' '["p", "parts", "models"]'
 fault "models not looked in" $f 'const FOLDERS: [&str; 3] = ["parts", "p", "models"]' 'const FOLDERS: [&str; 2] = ["parts", "p"]'
-fault "a file that cannot be read is called missing" $f 'Err(reason) => return Err(LibraryError::Unreadable { path, reason }),' 'Err(_) => {}'
-fault "a link may lead out" $f '!path.starts_with(root) || ' ''
-fault "a folder taken for a file" $f ' || !path.is_file()' ''
+fault "a file that cannot be read is called missing" $f 'Err(e) => return Err(unreadable(&path, e)),' 'Err(_) => continue,'
+fault "a link may lead out" $f 'if !real.starts_with(&root) {' 'if false {'
+fault "a folder taken for a file" $f 'real.metadata().map_err(|e| unreadable(&path, e))?.is_file()' 'true'
+fault "a file for a folder stops it all" $f 'NotFound | NotADirectory | InvalidFilename' 'NotFound | InvalidFilename'
+fault "a name too long stops it all" $f 'NotFound | NotADirectory | InvalidFilename' 'NotFound | NotADirectory'
 fault "a whole large file read" $f '.take(most)' '.take(u64::MAX)'
-fault "one byte short of the limit" $f 'as u64 + 1;' 'as u64;'
+fault "one byte short of the limit" $f '.saturating_add(1)' '.saturating_add(0)'
+fault "no limit reads nothing" $f '.saturating_add(1)' '.wrapping_add(1)'
+fault "two codes swapped in the folder" $f 'Self::OWN_CODES[0]' 'Self::OWN_CODES[1]'
+fault "a code too many in the list" tidy-3dfigure/outcomes.toml '[[outcome]]
+code = "tidy.3dfigure/file.unreadable"' '[[outcome]]
+code = "tidy.3dfigure/file.other"
+[[outcome]]
+code = "tidy.3dfigure/file.unreadable"'
 
 echo "$count faults, $missed not caught"
 [ "$missed" -eq 0 ]
