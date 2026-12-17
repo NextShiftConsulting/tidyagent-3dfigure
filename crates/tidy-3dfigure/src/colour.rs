@@ -68,7 +68,8 @@ pub enum ColourRef {
 
 impl ColourRef {
     /// The two forms of the file format: a decimal number, or `0x2` and six hexadecimal digits.
-    /// Small letters are read too: the format does not allow them, and the official library has them.
+    /// Small letters are read too: the format does not allow them, and the official library has
+    /// them.
     pub fn parse(text: &str) -> Option<Self> {
         if let Some(digits) = text.strip_prefix("0x2") {
             let six = digits.len() == 6;

@@ -2,8 +2,8 @@
 //! tidy-3dfigure: read the part files that 3D figures are built from, with **no dependencies**.
 //!
 //! So far it reads, in the LDraw file format, a part file's header ([`Header`]) and a list of
-//! colours ([`ColourTable`]). General-purpose: it knows nothing of any one app, catalogue or kind of figure. Bytes
-//! in, values out; it opens no files.
+//! colours ([`ColourTable`]). General-purpose: it knows nothing of any one app, catalogue or kind
+//! of figure. Bytes in, values out; it opens no files.
 //!
 //! Nothing is skipped in silence: what could not be read is in [`Header::diagnostics`], and every
 //! code is in `outcomes.toml`.
