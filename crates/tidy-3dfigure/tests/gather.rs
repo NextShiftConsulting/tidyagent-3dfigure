@@ -41,7 +41,7 @@ fn each_file_is_asked_for_once_in_any_spelling() {
     let sizes: Vec<_> = gathered
         .files
         .iter()
-        .map(|(n, p)| (n.as_str(), p.len()))
+        .map(|(n, p)| (n.as_str(), p.pieces.len()))
         .collect();
     assert_eq!(sizes, [("b.dat", 2), ("s/c.dat", 1), ("top", 4)]);
     assert_eq!(gathered.diagnostics, []);
@@ -57,6 +57,7 @@ fn a_missing_file_is_named_where_it_is_used_and_the_rest_stays() {
         [("b", 1, missing), ("top", 2, missing)]
     );
     let lines: Vec<_> = gathered.files["top"]
+        .pieces
         .iter()
         .map(|(line, _)| *line)
         .collect();
@@ -79,7 +80,7 @@ fn a_file_cannot_be_made_of_itself() {
     let files = [("top", "a"), ("a", "b"), ("b", "c a"), ("c", "")];
     let (gathered, _) = gather(&files, Limits::default()).unwrap();
     assert_eq!(problems(&gathered), [("b", 2, inside)]);
-    assert_eq!(gathered.files["a"].len(), 2);
+    assert_eq!(gathered.files["a"].pieces.len(), 2);
     // Used twice, side by side, is not inside itself.
     let files = [("top", "a b"), ("a", "c"), ("b", "c"), ("c", "")];
     assert_eq!(gather(&files, Limits::default()).unwrap().0.diagnostics, []);
@@ -95,6 +96,7 @@ fn over_a_limit_there_is_no_result() {
             bytes_per_file: 85,
             bytes_in_all: 85 + 23 + 54 + 23,
             lines_per_file: 3,
+            pieces_placed: 0,
         };
         change(&mut limits);
         gather(&files, limits).map_err(|stop| (stop.outcome_code(), stop.to_string()))
@@ -172,6 +174,7 @@ fn the_limits_by_default() {
         lines_per_file: 200_000,
         files: 20_000,
         levels: 32,
+        pieces_placed: 10_000_000,
     };
     assert_eq!(Limits::default(), limits);
     let large = vec![b' '; 9 << 20];

@@ -92,6 +92,10 @@ fn the_outcome_list_covers_every_code() {
         Problem::FileInItself,
         Problem::NameRefused,
         Problem::ManyInOne,
+        Problem::InvertNextUnused,
+        Problem::MatrixSingular,
+        Problem::BfcUncertified,
+        Problem::EdgeDropped,
     ];
     let codes = all.map(Problem::outcome_code);
     assert_eq!(codes, Problem::ALL_CODES);

@@ -108,7 +108,7 @@ fn what_is_not_a_file_is_not_there_and_the_next_folder_is_tried() {
             gathered.diagnostics[0].diagnostic.problem,
             Problem::FileMissing
         );
-        assert_eq!(gathered.files["mine"].len(), 1);
+        assert_eq!(gathered.files["mine"].pieces.len(), 1);
     }
     let ring = library.bytes_of("ring.dat").unwrap();
     assert_eq!(ring, Some(b"0 Ring".to_vec()));
@@ -212,6 +212,7 @@ fn every_part_of_the_official_library_is_gathered() {
     let library = PartsFolder::new(&root, Limits::default());
     let mut seen = [0u64; 5];
     let (mut parts, mut read) = (0u64, std::collections::BTreeSet::new());
+    let mut problems = std::collections::BTreeSet::new();
     for entry in std::fs::read_dir(root.join("parts")).unwrap() {
         let name = entry.unwrap().file_name().into_string().unwrap();
         if !name.ends_with(".dat") {
@@ -220,19 +221,21 @@ fn every_part_of_the_official_library_is_gathered() {
         let part = library
             .gather(&name)
             .unwrap_or_else(|e| panic!("{name}: {e}"));
-        assert_eq!(part.diagnostics, [], "{name}");
+        let found = part.diagnostics.iter();
+        problems.extend(found.map(|d| (d.file.clone(), d.diagnostic.line, d.diagnostic.problem)));
         parts += 1;
-        for (file, pieces) in &part.files {
+        for (file, shape) in &part.files {
             if !read.insert(file.clone()) {
                 continue;
             }
-            for (_, piece) in pieces {
+            for (_, piece) in &shape.pieces {
                 let kind = match piece {
                     Piece::Smaller { .. } => 0,
                     Piece::Edge { .. } => 1,
                     Piece::Triangle { .. } => 2,
                     Piece::Quad { .. } => 3,
                     Piece::SometimesEdge { .. } => 4,
+                    Piece::Facing(_) => continue,
                     _ => panic!("a new kind of piece"),
                 };
                 seen[kind] += 1;
@@ -244,4 +247,98 @@ fn every_part_of_the_official_library_is_gathered() {
         read.len()
     );
     assert!(parts > 0);
+    // The one file of the library that breaks a rule: its `0 BFC CERTIFY CCW` comes after its
+    // first part line, so it is not certified.
+    let known = ("3069bp1d.dat".to_string(), 15, Problem::LineUnparsed);
+    assert_eq!(problems.into_iter().collect::<Vec<_>>(), [known]);
+}
+
+/// Every part of the official library as one figure of triangles, and the checks of the BFC rules
+/// on real parts. Run as the test above.
+#[test]
+#[ignore = "needs an unpacked LDraw library"]
+fn every_part_of_the_official_library_is_put_together() {
+    use tidy_3dfigure::{ColourRef, ColourTable, Flat, FlatTriangle};
+    let root = PathBuf::from(std::env::var("LDRAW").unwrap());
+    let library = PartsFolder::new(&root, Limits::default());
+    let colours = ColourTable::read(&std::fs::read(root.join("LDConfig.ldr")).unwrap());
+    let flat = |name: &str| {
+        let part = library.gather(name).unwrap();
+        Flat::read(&part, &colours, ColourRef::InUse, &Limits::default())
+            .unwrap_or_else(|e| panic!("{name}: {e}"))
+    };
+    // Twice the volume under the one-sided triangles, seen from the origin: positive when they
+    // face out.
+    let volume = |triangles: &[FlatTriangle]| -> f64 {
+        let one_sided = triangles.iter().filter(|t| t.one_sided);
+        one_sided
+            .map(|t| {
+                let [a, b, c] = t.corners;
+                a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0])
+                    + a[2] * (b[0] * c[1] - b[1] * c[0])
+            })
+            .sum()
+    };
+    // (a) The right arm is the left arm mirrored in x, with each triangle turned round.
+    let key = |t: &FlatTriangle| {
+        let round = |p: [f64; 3]| p.map(|v| (v * 1e6).round() as i64);
+        (t.corners.map(round), t.colour, t.one_sided)
+    };
+    let mut right: Vec<_> = flat("3819.dat").triangles.iter().map(key).collect();
+    let mut left: Vec<_> = flat("3818.dat")
+        .triangles
+        .iter()
+        .map(|t| {
+            let m = |p: [f64; 3]| [-p[0], p[1], p[2]];
+            let [a, b, c] = t.corners;
+            key(&FlatTriangle {
+                corners: [m(a), m(c), m(b)],
+                ..t.clone()
+            })
+        })
+        .collect();
+    right.sort();
+    left.sort();
+    assert!(!right.is_empty());
+    assert_eq!(right, left);
+    // (b) The arm's part that is turned inside out and mirrored (lines 39 and 40) faces out.
+    let s01 = flat("s/3818s01.dat");
+    assert!(volume(&s01.triangles) > 0.0, "{}", volume(&s01.triangles));
+    // (c) The same part gives the same figure twice.
+    assert_eq!(flat("3818.dat"), flat("3818.dat"));
+
+    let (mut parts, mut triangles, mut most) = (0, 0, (0, String::new()));
+    let (mut outward, mut inward, mut both_sides) = (0, Vec::new(), 0u64);
+    let mut problems = std::collections::BTreeMap::new();
+    for entry in std::fs::read_dir(root.join("parts")).unwrap() {
+        let name = entry.unwrap().file_name().into_string().unwrap();
+        if !name.ends_with(".dat") {
+            continue;
+        }
+        let part = flat(&name);
+        parts += 1;
+        triangles += part.triangles.len();
+        if part.pieces_placed > most.0 {
+            most = (part.pieces_placed, name.clone());
+        }
+        both_sides += part.triangles.iter().filter(|t| !t.one_sided).count() as u64;
+        let v = volume(&part.triangles);
+        if v > 0.0 {
+            outward += 1;
+        } else if v < 0.0 {
+            inward.push(name.clone());
+        }
+        for d in &part.diagnostics {
+            *problems
+                .entry(d.diagnostic.problem.outcome_code())
+                .or_insert(0) += 1;
+        }
+    }
+    println!(
+        "{parts} parts, {triangles} triangles, {both_sides} seen from both sides; \
+         volume outward {outward}, inward {}; most pieces placed {most:?}; {problems:?}\n\
+         inward: {inward:?}",
+        inward.len()
+    );
+    assert!(outward > 50 * inward.len());
 }

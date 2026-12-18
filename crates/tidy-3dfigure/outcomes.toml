@@ -3,6 +3,8 @@
 # First the problems on one line, which are returned beside the result. Reading goes on; a caller
 # that is strict may turn one into a failure, which is why they have a failure class.
 # Then, from file.too_large on, what stops the work: there is no result.
+# bfc.uncertified, matrix.singular and line.edge_dropped come from Flat::read, which makes one
+# figure of triangles; it goes on after them.
 
 format_version = 1
 program = "tidy.3dfigure"
@@ -23,7 +25,7 @@ class = "invalid_input"
 next_action = "fix_the_input"
 retry = false
 message.a = "A line in this part file isn't in the LDraw file format and was left out. Get a fresh copy of the file."
-message.d = "A line does not start with a line type from 0 to 5 or has the wrong fields for it, or a !COLOUR line does not follow the specification or defines a number again."
+message.d = "A line does not start with a line type from 0 to 5 or has the wrong fields for it, a !COLOUR line does not follow the specification or defines a number again, or a BFC line is not one of the forms of the BFC specification or certifies the file after its first piece."
 
 [[outcome]]
 code = "tidy.3dfigure/colour.unknown"
@@ -69,6 +71,42 @@ next_action = "fix_the_input"
 retry = false
 message.a = "This file holds several files in one. Split it up."
 message.d = "A `0 FILE` line. Files with several files in them are not split up yet, so their pieces would be mixed."
+
+[[outcome]]
+code = "tidy.3dfigure/bfc.invertnext_unused"
+kind = "failed"
+class = "invalid_input"
+next_action = "fix_the_input"
+retry = false
+message.a = "A line in this part file that turns the next part inside out isn't followed by a part, so it does nothing. Get a fresh copy of the file."
+message.d = "`0 BFC INVERTNEXT` is not followed by a line of type 1. It was not used."
+
+[[outcome]]
+code = "tidy.3dfigure/matrix.singular"
+kind = "failed"
+class = "invalid_input"
+next_action = "fix_the_input"
+retry = false
+message.a = "A part in this figure is squashed flat, so which side of it is outside can't be known. It is drawn from both sides."
+message.d = "A line of type 1 has a 3×3 matrix whose determinant is 0. Its triangles are kept and marked as seen from both sides."
+
+[[outcome]]
+code = "tidy.3dfigure/bfc.uncertified"
+kind = "failed"
+class = "invalid_input"
+next_action = "fix_the_input"
+retry = false
+message.a = "A part file doesn't say which side of its surfaces is outside, so they are drawn from both sides. Certifying the file (BFC) fixes it."
+message.d = "The file is not BFC-certified, or a file above it is not. Its triangles are marked as seen from both sides. Said once for each such file."
+
+[[outcome]]
+code = "tidy.3dfigure/line.edge_dropped"
+kind = "failed"
+class = "cancelled"
+next_action = "no_action_needed"
+retry = false
+message.a = "The lines drawn along the edges of parts are left out. Nothing needs doing."
+message.d = "Lines of type 2 and 5 are not drawn. Said once for each file that has them, at the first, with how many there are."
 
 [[outcome]]
 code = "tidy.3dfigure/file.too_large"
@@ -123,6 +161,15 @@ next_action = "report_a_bug"
 retry = false
 message.a = "Something went wrong in this program. Please report it."
 message.d = "Gathering::give got a name that Gathering::wanted did not give. The caller has a bug."
+
+[[outcome]]
+code = "tidy.3dfigure/figure.too_many_pieces"
+kind = "failed"
+class = "limit_reached"
+next_action = "ask_for_permission"
+retry = false
+message.a = "This figure is too big to put together. Use fewer parts, or ask for a higher limit."
+message.d = "Flat::read placed more pieces than Limits::pieces_placed, counting each piece every time its file is used."
 
 [[outcome]]
 code = "tidy.3dfigure/file.unreadable"

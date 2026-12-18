@@ -34,7 +34,12 @@ pub struct Limits {
     pub files: usize,
     /// A part that uses no smaller part has one level.
     pub levels: usize,
+    /// Pieces put in place by [`crate::Flat::read`], counted each time their file is used.
+    pub pieces_placed: usize,
 }
+
+/// The official library's largest part (`t1031.dat`) places 321,957 pieces.
+const PIECES_PLACED: usize = 10_000_000;
 
 impl Default for Limits {
     fn default() -> Self {
@@ -44,6 +49,7 @@ impl Default for Limits {
             lines_per_file: 200_000,
             files: 20_000,
             levels: 32,
+            pieces_placed: PIECES_PLACED,
         }
     }
 }
@@ -74,6 +80,10 @@ pub enum Stop {
     NotWanted {
         name: String,
     },
+    /// [`crate::Flat::read`] put more pieces in place than [`Limits::pieces_placed`].
+    TooManyPieces {
+        limit: usize,
+    },
 }
 
 impl Stop {
@@ -85,6 +95,7 @@ impl Stop {
         "tidy.3dfigure/file.too_many",
         "tidy.3dfigure/file.too_deep",
         "tidy.3dfigure/file.not_wanted",
+        "tidy.3dfigure/figure.too_many_pieces",
     ];
 
     pub fn outcome_code(&self) -> &'static str {
@@ -95,6 +106,7 @@ impl Stop {
             Self::TooManyFiles { .. } => Self::ALL_CODES[3],
             Self::TooManyLevels { .. } => Self::ALL_CODES[4],
             Self::NotWanted { .. } => Self::ALL_CODES[5],
+            Self::TooManyPieces { .. } => Self::ALL_CODES[6],
         }
     }
 }
@@ -112,6 +124,9 @@ impl fmt::Display for Stop {
                 write!(f, "{name} is more than {limit} levels down")?
             }
             Self::NotWanted { name } => write!(f, "{name} was given but is not wanted")?,
+            Self::TooManyPieces { limit } => {
+                write!(f, "the figure has more than {limit} pieces in place")?
+            }
         }
         write!(f, " ({})", self.outcome_code())
     }
@@ -131,8 +146,8 @@ pub struct FileDiagnostic {
 pub struct GatheredParts {
     /// The file it starts from.
     pub top: String,
-    /// The pieces of each file, with their line numbers.
-    pub files: BTreeMap<String, Vec<(usize, Piece)>>,
+    /// Each file, with its pieces and their line numbers. Its diagnostics are in `diagnostics`.
+    pub files: BTreeMap<String, PartShape>,
     /// By file, then by line. A piece with a problem was left out.
     pub diagnostics: Vec<FileDiagnostic>,
 }
@@ -246,9 +261,11 @@ impl Gathering {
                 file: file.clone(),
                 diagnostic,
             };
-            let named = shape.diagnostics.into_iter().map(named);
+            let named = std::mem::take(&mut shape.diagnostics)
+                .into_iter()
+                .map(named);
             gathered.diagnostics.extend(named);
-            gathered.files.insert(file, shape.pieces);
+            gathered.files.insert(file, shape);
         }
         Ok(gathered)
     }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-use tidy_3dfigure::{library_name, ColourRef, PartShape, Piece, Placing, Problem};
+use tidy_3dfigure::{library_name, ColourRef, Diagnostic, PartShape, Piece, Placing, Problem};
 
 const ONE: &str = "1 0 0 0 1 0 0 0 1";
 
@@ -25,6 +25,7 @@ fn each_kind_of_line_gives_its_piece() {
                     shift: [1.0, 2.0, 3.0],
                 },
                 name: "s/my part.dat".into(),
+                inverted: false,
             },
         ),
         (
@@ -138,5 +139,123 @@ fn a_name_has_one_spelling_and_stays_in_the_library() {
             Problem::NameRefused,
             "{bad:?}"
         );
+    }
+}
+
+#[test]
+fn bfc_lines_are_read_and_certify_only_before_the_first_piece() {
+    use tidy_3dfigure::{CornerOrder, FacingRule};
+    let read = |text: &str| PartShape::read(text.as_bytes());
+    let rules = |text: &str| {
+        let shape = read(text);
+        let rules: Vec<_> = shape
+            .pieces
+            .iter()
+            .filter_map(|(_, p)| match p {
+                Piece::Facing(rule) => Some(*rule),
+                _ => None,
+            })
+            .collect();
+        (rules, shape.certified, shape.diagnostics.len())
+    };
+    let (cw, ccw) = (Some(CornerOrder::Cw), Some(CornerOrder::Ccw));
+    let forms = [
+        ("CERTIFY", FacingRule::Certify(None)),
+        ("CERTIFY CW", FacingRule::Certify(cw)),
+        ("CERTIFY  \tCCW", FacingRule::Certify(ccw)),
+        ("CW", FacingRule::Order(CornerOrder::Cw)),
+        ("CLIP", FacingRule::Clip(None)),
+        ("CLIP CW", FacingRule::Clip(cw)),
+        ("CCW CLIP", FacingRule::Clip(ccw)),
+        ("NOCLIP", FacingRule::NoClip),
+    ];
+    for (words, rule) in forms {
+        assert_eq!(
+            rules(&format!("0 BFC {words}\n")),
+            (vec![rule], true, 0),
+            "{words}"
+        );
+    }
+    assert_eq!(
+        rules("0 BFC NOCERTIFY\n"),
+        (vec![FacingRule::NoCertify], false, 0)
+    );
+    assert!(!rules("0 Header only\n3 16 0 0 0 1 0 0 0 1 0\n").1);
+    // After the first piece a winding still counts, but no longer certifies.
+    let late = rules("3 16 0 0 0 1 0 0 0 1 0\n0 BFC CCW\n");
+    assert_eq!(late, (vec![FacingRule::Order(CornerOrder::Ccw)], false, 0));
+    for bad in [
+        "0 BFC\n",
+        "0 BFC certify\n",
+        "0 BFC CERTIFY CLIP\n",
+        "0 BFC CW CCW\n",
+        "0 BFC CERTIFY\n0 BFC NOCERTIFY\n",
+        "0 BFC NOCERTIFY\n0 BFC CERTIFY\n",
+        "0 BFC CERTIFY\n0 BFC CERTIFY\n",
+        "3 16 0 0 0 1 0 0 0 1 0\n0 BFC CERTIFY\n",
+    ] {
+        let shape = read(bad);
+        let last = bad.lines().count();
+        assert_eq!(
+            shape.diagnostics,
+            [Diagnostic {
+                line: last,
+                problem: Problem::LineUnparsed
+            }],
+            "{bad}"
+        );
+    }
+    // A refusal that is said twice, or after a certify that was refused, still refuses.
+    assert!(!read("0 BFC NOCERTIFY\n0 BFC CERTIFY\n").certified);
+    assert!(read("0 BFC CERTIFY\n0 BFC NOCERTIFY\n").certified);
+    // Comments and other meta lines are not BFC lines.
+    assert_eq!(
+        rules("0 // BFC CERTIFY\n0 !BFC CERTIFY\n"),
+        (vec![], false, 0)
+    );
+}
+
+#[test]
+fn invertnext_is_kept_on_the_part_line_after_it() {
+    let shape = PartShape::read(
+        format!(
+            "0 BFC CERTIFY\n0 BFC INVERTNEXT\n\n1 16 0 0 0 {ONE} a.dat\n1 16 0 0 0 {ONE} b.dat\n"
+        )
+        .as_bytes(),
+    );
+    assert!(shape.certified);
+    let inverted: Vec<_> = shape
+        .pieces
+        .iter()
+        .filter_map(|(line, p)| match p {
+            Piece::Smaller { inverted, .. } => Some((*line, *inverted)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(inverted, [(4, true), (5, false)]);
+    assert_eq!(shape.diagnostics, []);
+    let unused = Problem::InvertNextUnused;
+    for (text, line) in [
+        ("0 BFC INVERTNEXT\n3 16 0 0 0 1 0 0 0 1 0\n", 1),
+        (
+            "0 BFC INVERTNEXT\n0 // note\n1 16 0 0 0 1 0 0 0 1 0 0 0 1 a.dat\n",
+            1,
+        ),
+        ("3 16 0 0 0 1 0 0 0 1 0\n0 BFC INVERTNEXT\n", 2),
+    ] {
+        let shape = PartShape::read(text.as_bytes());
+        assert_eq!(
+            shape.diagnostics,
+            [Diagnostic {
+                line,
+                problem: unused
+            }],
+            "{text}"
+        );
+        let any = shape
+            .pieces
+            .iter()
+            .any(|(_, p)| matches!(p, Piece::Smaller { inverted: true, .. }));
+        assert!(!any, "{text}");
     }
 }
