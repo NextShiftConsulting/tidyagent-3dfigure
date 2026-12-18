@@ -208,6 +208,12 @@ fn bfc_lines_are_read_and_certify_only_before_the_first_piece() {
     // A refusal that is said twice, or after a certify that was refused, still refuses.
     assert!(!read("0 BFC NOCERTIFY\n0 BFC CERTIFY\n").certified);
     assert!(read("0 BFC CERTIFY\n0 BFC NOCERTIFY\n").certified);
+    // After NOCERTIFY, a winding or CLIP line does not certify the file.
+    for later in ["CW", "CLIP"] {
+        let shape = read(&format!("0 BFC NOCERTIFY\n0 BFC {later}\n"));
+        assert!(!shape.certified, "{later}");
+        assert_eq!(shape.diagnostics, []);
+    }
     // Comments and other meta lines are not BFC lines.
     assert_eq!(
         rules("0 // BFC CERTIFY\n0 !BFC CERTIFY\n"),
