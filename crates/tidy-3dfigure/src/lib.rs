@@ -12,12 +12,14 @@
 use std::borrow::Cow;
 
 mod colour;
+mod flat;
 mod gather;
 mod shape;
 
 pub use colour::{Colour, ColourRef, ColourTable, Rgb, SurfaceLook};
+pub use flat::{Flat, FlatTriangle, PlacedPart};
 pub use gather::{FileDiagnostic, GatheredParts, Gathering, Limits, Stop};
-pub use shape::{library_name, PartShape, Piece, Placing, Point};
+pub use shape::{library_name, CornerOrder, FacingRule, PartShape, Piece, Placing, Point};
 
 /// The text of `outcomes.toml`: every code of this crate and of tidy-3dfigure-fs, with plain words
 /// and what to do next. For programs that show or check such lists.
@@ -42,6 +44,16 @@ pub enum Problem {
     NameRefused,
     /// Another file starts on this line. Its pieces are read as if they were the first file's.
     ManyInOne,
+    /// `0 BFC INVERTNEXT` is not followed by a part line, so it changes nothing.
+    InvertNextUnused,
+    /// A part is placed with a turn that squashes it flat, so its outside can't be known. Its
+    /// triangles are kept, as seen from both sides.
+    MatrixSingular,
+    /// The file does not say which side of its triangles is outside, so they are seen from both
+    /// sides. Said once for each file.
+    BfcUncertified,
+    /// Edges are not drawn. Said once for each file, at its first edge.
+    EdgeDropped,
 }
 
 impl Problem {
@@ -54,6 +66,10 @@ impl Problem {
         "tidy.3dfigure/file.in_itself",
         "tidy.3dfigure/file.name_refused",
         "tidy.3dfigure/file.many_in_one",
+        "tidy.3dfigure/bfc.invertnext_unused",
+        "tidy.3dfigure/matrix.singular",
+        "tidy.3dfigure/bfc.uncertified",
+        "tidy.3dfigure/line.edge_dropped",
     ];
 
     pub fn outcome_code(self) -> &'static str {
@@ -65,6 +81,10 @@ impl Problem {
             Self::FileInItself => Self::ALL_CODES[4],
             Self::NameRefused => Self::ALL_CODES[5],
             Self::ManyInOne => Self::ALL_CODES[6],
+            Self::InvertNextUnused => Self::ALL_CODES[7],
+            Self::MatrixSingular => Self::ALL_CODES[8],
+            Self::BfcUncertified => Self::ALL_CODES[9],
+            Self::EdgeDropped => Self::ALL_CODES[10],
         }
     }
 }
