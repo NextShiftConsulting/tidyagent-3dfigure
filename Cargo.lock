@@ -5,3 +5,10 @@ version = 4
 [[package]]
 name = "tidy-3dfigure"
 version = "0.1.0"
+
+[[package]]
+name = "tidy-3dfigure-fs"
+version = "0.1.0"
+dependencies = [
+ "tidy-3dfigure",
+]

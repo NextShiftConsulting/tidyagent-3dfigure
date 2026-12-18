@@ -4,11 +4,12 @@ Builds 3D figures from their parts, and makes pictures and labels of them. A Tid
 
 **Problem this solves:** a computer that is learning to recognise figures in photos needs many labelled pictures of each figure. This cookbook builds each figure from its part files, so the pictures and their labels come from repeatable code, not from hand work or an AI's guess.
 
-> **Status: early.** So far there is one crate, `tidy-3dfigure`, and it reads the header of a part file (its description and keywords) and a list of colours. Building a figure and writing 3D files come next.
+> **Status: early.** It reads a part file's header, a list of colours, and the shape in a part file, and gathers every smaller file that a part is made of. Putting those together into one 3D figure, and writing 3D files, come next. There is no command to run yet.
 
 ## Layout
 
 - `crates/tidy-3dfigure`: the engine. A pure core: bytes in, values out. It has no dependencies and opens no files, and CI keeps it that way.
+- `crates/tidy-3dfigure-fs`: opens files for the engine, from an unpacked parts library in a folder you give it. CI checks that it depends on the engine only.
 - `scripts/purity-guard.sh`: the CI check that the engine touches no files, network, processes, environment or clock. Its self-test plants each fault.
 
 ## Standalone

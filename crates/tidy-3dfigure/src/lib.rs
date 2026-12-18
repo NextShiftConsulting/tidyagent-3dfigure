@@ -1,21 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 //! tidy-3dfigure: read the part files that 3D figures are built from, with **no dependencies**.
 //!
-//! So far it reads, in the LDraw file format, a part file's header ([`PartLabel`]) and a list of
-//! colours ([`ColourTable`]). General-purpose: it knows nothing of any one app, catalogue or kind
+//! It reads, in the LDraw file format, a part file's header ([`PartLabel`]), a list of colours
+//! ([`ColourTable`]), and the shape of a part ([`PartShape`]) with all the files it is made of
+//! ([`Gathering`]). General-purpose: it knows nothing of any one app, catalogue or kind
 //! of figure. Bytes in, values out; it opens no files.
 //!
-//! Nothing is skipped in silence: what could not be read is in [`PartLabel::diagnostics`], and every
-//! code is in `outcomes.toml`.
+//! Nothing is skipped in silence: what could not be read is in the `diagnostics` of each result,
+//! and every code is in `outcomes.toml`.
 
 use std::borrow::Cow;
 
 mod colour;
+mod gather;
+mod shape;
 
 pub use colour::{Colour, ColourRef, ColourTable, Rgb, SurfaceLook};
+pub use gather::{FileDiagnostic, GatheredParts, Gathering, Limits, Stop};
+pub use shape::{library_name, PartShape, Piece, Placing, Point};
 
-/// The text of `outcomes.toml`: every code of this crate, with plain words and what to do next. For
-/// programs that show or check such lists.
+/// The text of `outcomes.toml`: every code of this crate and of tidy-3dfigure-fs, with plain words
+/// and what to do next. For programs that show or check such lists.
 pub const OUTCOMES_TOML: &str = include_str!("../outcomes.toml");
 
 /// What went wrong on a line. Reading went on after it.
@@ -29,14 +34,26 @@ pub enum Problem {
     LineUnparsed,
     /// The colour number is not in the table.
     ColourUnknown,
+    /// The file that the line names was not found, so the line was left out.
+    FileMissing,
+    /// The line would put a file inside itself, straight or through others. It was left out.
+    FileInItself,
+    /// The line names a file outside the library. It was left out.
+    NameRefused,
+    /// Another file starts on this line. Its pieces are read as if they were the first file's.
+    ManyInOne,
 }
 
 impl Problem {
-    /// Every code this crate can return; `outcomes.toml` must list exactly these.
+    /// Every code this type can give; `outcomes.toml` lists them.
     pub const ALL_CODES: &'static [&'static str] = &[
         "tidy.3dfigure/header.not_utf8",
         "tidy.3dfigure/line.unparsed",
         "tidy.3dfigure/colour.unknown",
+        "tidy.3dfigure/file.missing",
+        "tidy.3dfigure/file.in_itself",
+        "tidy.3dfigure/file.name_refused",
+        "tidy.3dfigure/file.many_in_one",
     ];
 
     pub fn outcome_code(self) -> &'static str {
@@ -44,6 +61,10 @@ impl Problem {
             Self::NotUtf8 => Self::ALL_CODES[0],
             Self::LineUnparsed => Self::ALL_CODES[1],
             Self::ColourUnknown => Self::ALL_CODES[2],
+            Self::FileMissing => Self::ALL_CODES[3],
+            Self::FileInItself => Self::ALL_CODES[4],
+            Self::NameRefused => Self::ALL_CODES[5],
+            Self::ManyInOne => Self::ALL_CODES[6],
         }
     }
 }
