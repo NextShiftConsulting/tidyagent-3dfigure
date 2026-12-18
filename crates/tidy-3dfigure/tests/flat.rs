@@ -251,3 +251,58 @@ fn too_many_pieces_in_place_stop_it() {
     assert_eq!(stop.outcome_code(), "tidy.3dfigure/figure.too_many_pieces");
     assert!(stop.to_string().contains("36"));
 }
+
+#[test]
+fn what_gathering_found_is_said_too() {
+    let top = format!("{CERTIFIED}{}{}", part("a"), part("gone"));
+    let a = format!("{CERTIFIED}{TRIANGLE}");
+    let flat = figure(&[("top", &top), ("a", &a)]);
+    assert_eq!(flat.triangles.len(), 1);
+    assert_eq!(problems(&flat), [("top", 3, Problem::FileMissing)]);
+}
+
+#[test]
+fn a_certified_part_keeps_its_outside_in_a_model_that_is_not() {
+    let brick = format!("0 Brick\n0 !LDRAW_ORG Part UPDATE 2026-01\n{CERTIFIED}{TRIANGLE}");
+    let sides = |top: &str| {
+        let flat = figure(&[
+            ("top", top),
+            ("brick", &brick),
+            ("plain", &format!("{CERTIFIED}{TRIANGLE}")),
+        ]);
+        let sides: Vec<_> = flat
+            .triangles
+            .iter()
+            .map(|t| (t.one_sided, facing(t)))
+            .collect();
+        sides
+    };
+    // A model with no BFC lines: the part still knows its outside; a file that is not a part
+    // does not.
+    let model = format!("0 Model\n{TRIANGLE}{}{}", part("brick"), part("plain"));
+    assert_eq!(sides(&model), [(false, 1.0), (true, 1.0), (false, 1.0)]);
+    // Such a model's own INVERTNEXT is ignored, but a mirroring turn still counts.
+    let inverted = format!("0 Model\n{TRIANGLE}0 BFC INVERTNEXT\n{}", part("brick"));
+    assert_eq!(sides(&inverted)[1], (true, 1.0));
+    let mirrored = format!("0 Model\n{TRIANGLE}1 16 0 0 0 {MIRROR} brick\n");
+    assert_eq!(sides(&mirrored)[1], (true, 1.0));
+    // NOCLIP above it, or a flat turn, still makes it two-sided.
+    let noclip = format!("{CERTIFIED}0 BFC NOCLIP\n{}", part("brick"));
+    assert_eq!(sides(&noclip), [(false, 1.0)]);
+    let flat = "0 Model\n1 16 0 0 0 1 0 0 0 0 0 0 0 1 brick\n";
+    assert_eq!(sides(flat), [(false, 1.0)]);
+}
+
+#[test]
+fn a_file_that_is_not_certified_counts_for_every_level_below_it() {
+    let certified = format!("{CERTIFIED}{TRIANGLE}");
+    let files = [
+        ("top", format!("0 Model\n{}", part("mid"))),
+        ("mid", format!("{CERTIFIED}{}", part("leaf"))),
+        ("leaf", certified),
+    ];
+    let files: Vec<_> = files.iter().map(|(n, t)| (*n, t.as_str())).collect();
+    let flat = figure(&files);
+    assert_eq!(flat.triangles.len(), 1);
+    assert!(!flat.triangles[0].one_sided);
+}

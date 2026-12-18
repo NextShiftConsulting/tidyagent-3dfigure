@@ -11,7 +11,12 @@
 //!   `INVERTNEXT`; two of these cancel.
 //! - Where the outside can't be known, a triangle is marked to be seen from both sides: a file
 //!   that is not certified and everything under it, a part squashed flat, and lines after
-//!   `NOCLIP`.
+//!   `NOCLIP`. A file that is not certified ignores its own BFC lines, `INVERTNEXT` included.
+//! - Except for parts. The specification's text says a part is treated by itself, whatever the
+//!   files above it say, because parts are never turned inside out; its pseudocode leaves this
+//!   out. We follow the text, so a certified part in a model that is not certified (as most
+//!   models of figures are) still has a known outside. A mirroring turn above it still counts.
+//! - A turn is squashed flat when its determinant is exactly 0, as in the official library.
 //! - Quads become two triangles. Edges (types 2 and 5) are left out, and counted.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -45,12 +50,22 @@ pub struct PlacedPart {
 pub struct Flat {
     pub triangles: Vec<FlatTriangle>,
     pub parts: Vec<PlacedPart>,
-    /// By file, then by line; each once, however often its file is used.
+    /// By file, then by line; each once, however often its file is used. Those of gathering are
+    /// here too, such as a part that was not found and so is not in the figure.
     pub diagnostics: Vec<FileDiagnostic>,
     /// How many edge lines each file has that were left out.
     pub edges_left_out: BTreeMap<String, usize>,
     /// Every piece put in place, counted each time its file is used.
     pub pieces_placed: usize,
+}
+
+/// What the files above say about knowing the outside.
+#[derive(Clone, Copy)]
+struct Above {
+    /// Each had culling on where it used the next, and placed it with a turn that is not flat.
+    culling: bool,
+    /// Each is certified, or there is a part since the last one that is not.
+    certified: bool,
 }
 
 /// One file being placed, with what comes down to it from above.
@@ -60,9 +75,7 @@ struct PlacedFile<'a> {
     placing: Placing,
     /// Turned inside out an odd number of times.
     inverted: bool,
-    /// Every file above knows its outside, has culling on where this one is used, and placed it
-    /// with a turn that is not flat.
-    known_above: bool,
+    above: Above,
     certified: bool,
     winding: CornerOrder,
     clip: bool,
@@ -79,7 +92,7 @@ impl Flat {
         limits: &Limits,
     ) -> Result<Self, Stop> {
         let mut flat = Self::default();
-        let mut said = BTreeSet::new();
+        let mut said: BTreeSet<FileDiagnostic> = gathered.diagnostics.iter().cloned().collect();
         let mut open = Vec::new();
         if let Some(shape) = gathered.files.get(&gathered.top) {
             uncertified(&mut said, &gathered.top, shape);
@@ -88,7 +101,10 @@ impl Flat {
                 shape,
                 Placing::SAME,
                 false,
-                true,
+                Above {
+                    culling: true,
+                    certified: true,
+                },
                 main,
                 None,
             ));
@@ -109,7 +125,7 @@ impl Flat {
                     diagnostic: Diagnostic { line, problem },
                 });
             };
-            let one_sided = at.known_above && at.certified && at.clip;
+            let one_sided = at.above.culling && at.above.certified && at.certified && at.clip;
             match piece {
                 Piece::Facing(rule) if at.certified => match *rule {
                     FacingRule::Certify(Some(w)) | FacingRule::Order(w) => at.winding = w,
@@ -186,8 +202,11 @@ impl Flat {
                         name,
                         shape,
                         at.placing.then(placing),
-                        at.inverted ^ (turn < 0.0) ^ *inverted,
-                        one_sided && turn != 0.0,
+                        at.inverted ^ (turn < 0.0) ^ (*inverted && at.certified),
+                        Above {
+                            culling: at.above.culling && at.clip && turn != 0.0,
+                            certified: at.above.certified && at.certified || shape.part,
+                        },
                         colour,
                         part,
                     );
@@ -243,7 +262,7 @@ fn begin<'a>(
     shape: &'a PartShape,
     placing: Placing,
     inverted: bool,
-    known_above: bool,
+    above: Above,
     colour: ColourRef,
     part: Option<usize>,
 ) -> PlacedFile<'a> {
@@ -252,7 +271,7 @@ fn begin<'a>(
         rest: shape.pieces.iter(),
         placing,
         inverted,
-        known_above,
+        above,
         certified: shape.certified,
         winding: CornerOrder::Ccw,
         clip: true,

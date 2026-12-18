@@ -265,3 +265,35 @@ fn invertnext_is_kept_on_the_part_line_after_it() {
         assert!(!any, "{text}");
     }
 }
+
+#[test]
+fn invertnext_before_the_first_piece_certifies_too() {
+    let text = format!("0 BFC INVERTNEXT\n1 16 0 0 0 {ONE} a.dat\n");
+    assert!(PartShape::read(text.as_bytes()).certified);
+    let late = format!("3 16 0 0 0 1 0 0 0 1 0\n0 BFC INVERTNEXT\n1 16 0 0 0 {ONE} a.dat\n");
+    assert!(!PartShape::read(late.as_bytes()).certified);
+    let refused = format!("0 BFC NOCERTIFY\n0 BFC INVERTNEXT\n1 16 0 0 0 {ONE} a.dat\n");
+    assert!(!PartShape::read(refused.as_bytes()).certified);
+}
+
+#[test]
+fn a_part_is_known_by_its_ldraw_org_line() {
+    let part = |line: &str| PartShape::read(format!("0 Title\n{line}\n").as_bytes()).part;
+    for yes in [
+        "0 !LDRAW_ORG Part UPDATE 2010-02",
+        "0 !LDRAW_ORG Shortcut UPDATE 2004-01",
+        "0 !LDRAW_ORG Unofficial_Part",
+        "0 !LDRAW_ORG Part Alias UPDATE 2010-02",
+    ] {
+        assert!(part(yes), "{yes}");
+    }
+    for no in [
+        "0 !LDRAW_ORG Subpart UPDATE 2010-02",
+        "0 !LDRAW_ORG Primitive UPDATE 2010-02",
+        "0 !LDRAW_ORG part",
+        "0 // !LDRAW_ORG Part",
+        "0 Name: part.dat",
+    ] {
+        assert!(!part(no), "{no}");
+    }
+}

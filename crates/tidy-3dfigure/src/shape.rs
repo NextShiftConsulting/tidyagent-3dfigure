@@ -13,7 +13,12 @@
 //!
 //! Which side of a triangle is outside comes from the BFC lines (`0 BFC ...`), written from the
 //! LDraw BFC specification. `INVERTNEXT` is kept on the part line it comes before. A file is
-//! certified when a BFC line other than `NOCERTIFY` comes before its first line of type 1 to 5.
+//! certified when a BFC line other than `NOCERTIFY`, `INVERTNEXT` included, comes before its first
+//! line of type 1 to 5. `CERTIFY` and `NOCERTIFY` must come before every other BFC line: one that
+//! comes later is a problem and is left out, winding and all.
+//!
+//! A file is a part when its `!LDRAW_ORG` line says `Part` or `Shortcut` (also as `Unofficial_`),
+//! as every file in the official library's `parts/` folder does.
 
 use crate::{numbered_lines, ColourRef, Diagnostic, Problem};
 
@@ -119,6 +124,8 @@ pub struct PartShape {
     pub diagnostics: Vec<Diagnostic>,
     /// Whether which side is outside can be known.
     pub certified: bool,
+    /// A part, by its `!LDRAW_ORG` line.
+    pub part: bool,
 }
 
 impl PartShape {
@@ -167,9 +174,17 @@ impl PartShape {
             let (command, rest) = next_word(rest);
             match command {
                 "FILE" => report(Problem::ManyInOne),
+                "!LDRAW_ORG" => {
+                    let kind = next_word(rest).0;
+                    let kind = kind.strip_prefix("Unofficial_").unwrap_or(kind);
+                    shape.part = ["Part", "Shortcut"].contains(&kind);
+                }
                 "BFC" => match bfc(rest) {
                     None => report(Problem::LineUnparsed),
-                    Some(None) => invert_at = Some(line.number),
+                    Some(None) => {
+                        invert_at = Some(line.number);
+                        certify |= !started;
+                    }
                     Some(Some(rule)) => {
                         let first = matches!(rule, FacingRule::Certify(_) | FacingRule::NoCertify);
                         // Certified or not is said once, before the first piece.
