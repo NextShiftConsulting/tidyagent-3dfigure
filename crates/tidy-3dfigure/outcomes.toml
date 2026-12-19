@@ -97,7 +97,7 @@ class = "invalid_input"
 next_action = "fix_the_input"
 retry = false
 message.a = "A part file doesn't say which side of its surfaces is outside, so they are drawn from both sides. Certifying the file (BFC) fixes it."
-message.d = "The file is not BFC-certified, or a file above it is not. Its triangles are marked as seen from both sides. Said once for each such file."
+message.d = "The file itself is not BFC-certified. Its triangles, and those of the files it uses except certified parts, are marked as seen from both sides. Said once for each such file, at its first piece."
 
 [[outcome]]
 code = "tidy.3dfigure/line.edge_dropped"
