@@ -342,3 +342,39 @@ fn every_part_of_the_official_library_is_put_together() {
     );
     assert!(outward > 50 * inward.len());
 }
+
+/// The trial torso of NEX-324, item 3, on the pinned library tree `73a767c0…` (checksum recipe in
+/// minifig-vision `data/ldraw-001/README.md`). Run as the tests above. Gathering and flattening
+/// twice in colour 4 gives the same figure, and its debug bytes match a hash written here, so a
+/// run in another process or on another machine can be compared too.
+#[test]
+#[ignore = "needs an unpacked LDraw library"]
+fn the_trial_torso_gives_the_same_bytes_every_time() {
+    use tidy_3dfigure::{ColourRef, ColourTable, Flat};
+    let root = PathBuf::from(std::env::var("LDRAW").unwrap());
+    let library = PartsFolder::new(&root, Limits::default());
+    let colours = ColourTable::read(&std::fs::read(root.join("LDConfig.ldr")).unwrap());
+    let flat = || {
+        let part = library.gather("76382p00.dat").unwrap();
+        Flat::read(&part, &colours, ColourRef::Listed(4), &Limits::default()).unwrap()
+    };
+    let (first, second) = (flat(), flat());
+    assert_eq!(first, second);
+    let bytes = format!("{first:?}").into_bytes();
+    assert_eq!(bytes, format!("{second:?}").into_bytes());
+    // FNV-1a, 64 bits: enough to compare runs, with no dependency.
+    let fnv = bytes.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, b| {
+        (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3)
+    });
+    println!(
+        "76382p00 in colour 4: {} triangles, {} debug bytes, fnv1a64 {fnv:016x}",
+        first.triangles.len(),
+        bytes.len()
+    );
+    assert_eq!(first.triangles.len(), 1824);
+    assert!(first.triangles.iter().all(|t| t.one_sided));
+    assert_eq!(bytes.len(), 361_818);
+    assert_eq!(fnv, FNV_76382P00);
+}
+
+const FNV_76382P00: u64 = 0x799e_b980_698d_a92f;
