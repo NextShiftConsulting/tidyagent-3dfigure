@@ -306,3 +306,53 @@ fn a_file_that_is_not_certified_counts_for_every_level_below_it() {
     assert_eq!(flat.triangles.len(), 1);
     assert!(!flat.triangles[0].one_sided);
 }
+
+#[test]
+fn a_nocertify_file_inside_a_certified_part_is_seen_from_both_sides() {
+    // A certified part holds a file that refuses certification, and that file holds a
+    // certified file. The refused file's own BFC lines (CW, INVERTNEXT) are ignored.
+    let brick = format!(
+        "0 Brick\n0 !LDRAW_ORG Part UPDATE 2026-01\n{CERTIFIED}{TRIANGLE}{}",
+        part("inner")
+    );
+    let inner = |first: &str| {
+        format!(
+            "{first}{TRIANGLE}0 BFC CW\n{TRIANGLE}0 BFC INVERTNEXT\n{}",
+            part("leaf")
+        )
+    };
+    let leaf = format!("{CERTIFIED}{TRIANGLE}");
+    let flat_for = |first: &str| {
+        let inner = inner(first);
+        figure(&[
+            ("top", &format!("{CERTIFIED}{}", part("brick"))),
+            ("brick", &brick),
+            ("inner", &inner),
+            ("leaf", &leaf),
+        ])
+    };
+    let sides = |flat: &Flat| -> Vec<(bool, f64)> {
+        flat.triangles
+            .iter()
+            .map(|t| (t.one_sided, facing(t)))
+            .collect()
+    };
+
+    let refused = flat_for("0 BFC NOCERTIFY\n");
+    assert_eq!(
+        sides(&refused),
+        [(true, 1.0), (false, 1.0), (false, 1.0), (false, 1.0)]
+    );
+    // Once for the refused file, at its first piece: the NOCERTIFY line itself.
+    assert_eq!(problems(&refused), [("inner", 1, Problem::BfcUncertified)]);
+    // Every triangle still belongs to the part line of the top file.
+    assert!(refused.triangles.iter().all(|t| t.part == Some(0)));
+
+    // The same file certified: its CW and INVERTNEXT now count, and nothing is said.
+    let certified = flat_for(CERTIFIED);
+    assert_eq!(
+        sides(&certified),
+        [(true, 1.0), (true, 1.0), (true, -1.0), (true, -1.0)]
+    );
+    assert_eq!(certified.diagnostics, []);
+}
